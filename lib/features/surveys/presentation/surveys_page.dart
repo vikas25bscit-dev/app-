@@ -11,6 +11,8 @@ import '../../../shared/widgets/app_responsive_content.dart';
 import '../../../shared/widgets/app_surface_card.dart';
 import '../application/survey_providers.dart';
 import '../data/survey_repository.dart';
+import '../domain/available_survey.dart';
+import '../domain/survey_draft_validators.dart';
 import '../domain/survey_question.dart';
 
 class SurveysPage extends ConsumerWidget {
@@ -41,6 +43,7 @@ class _SurveyList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!isAdmin) return const _AvailableSurveyContent();
     final surveys = ref.watch(surveyListProvider);
     final auth = ref.watch(authUserProvider);
     final repository = ref.watch(supabaseAuthRepositoryProvider);
@@ -209,6 +212,232 @@ class _SurveyList extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+class _AvailableSurveyContent extends ConsumerStatefulWidget {
+  const _AvailableSurveyContent();
+
+  @override
+  ConsumerState<_AvailableSurveyContent> createState() =>
+      _AvailableSurveyContentState();
+}
+
+class _AvailableSurveyContentState
+    extends ConsumerState<_AvailableSurveyContent> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  String _category = 'All';
+  String? _startingSurveyId;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surveys = ref.watch(availableSurveysProvider);
+    return ListView(
+      children: [
+        AppResponsiveContent(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppPageHeader(
+                title: 'Available surveys',
+                description:
+                    'Find a neighborhood survey and share your perspective.',
+              ),
+              const SizedBox(height: AppTokens.spaceMd),
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value.trim()),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: 'Search surveys',
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                ),
+              ),
+              const SizedBox(height: AppTokens.spaceSm),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: ['All', ...SurveyDraftValidators.categories]
+                      .map(
+                        (category) => Padding(
+                          padding: const EdgeInsets.only(
+                            right: AppTokens.spaceXs,
+                          ),
+                          child: ChoiceChip(
+                            label: Text(category),
+                            selected: _category == category,
+                            onSelected: (_) =>
+                                setState(() => _category = category),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+              const SizedBox(height: AppTokens.spaceMd),
+              surveys.when(
+                loading: () => const AppSurfaceCard(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (error, stack) => _PageMessage(
+                  title: 'Could not load surveys',
+                  message: 'Check your connection and try again.',
+                  retry: () => ref.invalidate(availableSurveysProvider),
+                ),
+                data: (items) {
+                  final filtered = items.where((item) {
+                    final survey = item.survey;
+                    final matchesCategory =
+                        _category == 'All' || survey.category == _category;
+                    final needle = _query.toLowerCase();
+                    final matchesQuery =
+                        needle.isEmpty ||
+                        survey.title.toLowerCase().contains(needle) ||
+                        survey.description.toLowerCase().contains(needle) ||
+                        survey.category.toLowerCase().contains(needle);
+                    return matchesCategory && matchesQuery;
+                  }).toList();
+                  if (filtered.isEmpty) {
+                    return AppEmptyState(
+                      icon: Icons.poll_outlined,
+                      title: items.isEmpty
+                          ? 'No surveys available'
+                          : 'No matching surveys',
+                      message: items.isEmpty
+                          ? 'Published neighborhood surveys will appear here.'
+                          : 'Try another search or category.',
+                    );
+                  }
+                  return Column(
+                    children: filtered
+                        .map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppTokens.spaceMd,
+                            ),
+                            child: _AvailableSurveyCard(
+                              item: item,
+                              isStarting: _startingSurveyId == item.survey.id,
+                              onAction: item.isClosed || item.isCompleted
+                                  ? null
+                                  : () => _openSurvey(item),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openSurvey(AvailableSurvey item) async {
+    final id = item.survey.id;
+    setState(() => _startingSurveyId = id);
+    try {
+      final responseId =
+          item.responseId ??
+          await ref.read(surveyRepositoryProvider)!.startResponse(id);
+      ref.invalidate(availableSurveysProvider);
+      if (mounted) context.push('/surveys/$id/preview?responseId=$responseId');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not start this survey. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _startingSurveyId = null);
+    }
+  }
+}
+
+class _AvailableSurveyCard extends StatelessWidget {
+  const _AvailableSurveyCard({
+    required this.item,
+    required this.isStarting,
+    required this.onAction,
+  });
+  final AvailableSurvey item;
+  final bool isStarting;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final survey = item.survey;
+    final deadline = survey.deadline;
+    final deadlineText = deadline == null
+        ? 'No deadline'
+        : 'Deadline ${deadline.toLocal().day}/${deadline.toLocal().month}/${deadline.toLocal().year}';
+    return AppSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppTokens.spaceSm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(survey.title, style: Theme.of(context).textTheme.titleLarge),
+              Chip(label: Text(item.statusLabel)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.spaceXs),
+          Text(survey.description),
+          const SizedBox(height: AppTokens.spaceSm),
+          Wrap(
+            spacing: AppTokens.spaceSm,
+            children: [
+              Chip(label: Text(survey.category)),
+              Chip(label: Text(deadlineText)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.spaceSm),
+          FilledButton.icon(
+            onPressed: isStarting ? null : onAction,
+            icon: isStarting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    item.isInProgress ? Icons.play_arrow : Icons.edit_outlined,
+                  ),
+            label: Text(
+              isStarting
+                  ? 'Opening…'
+                  : item.isCompleted
+                  ? 'Completed'
+                  : item.isClosed
+                  ? 'Survey closed'
+                  : item.actionLabel,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

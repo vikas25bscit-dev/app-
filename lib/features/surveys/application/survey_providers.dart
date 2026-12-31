@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/authentication/application/auth_providers.dart';
 import '../data/survey_repository.dart';
+import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 
 final surveyRepositoryProvider = Provider<SurveyRepository?>((ref) {
@@ -15,6 +16,12 @@ final surveyListProvider = FutureProvider.autoDispose<List<SurveyDetails>>((
   final repository = ref.watch(surveyRepositoryProvider);
   return repository?.loadSurveys() ?? Future.value(const []);
 });
+
+final availableSurveysProvider =
+    FutureProvider.autoDispose<List<AvailableSurvey>>((ref) {
+      final repository = ref.watch(surveyRepositoryProvider);
+      return repository?.loadAvailableSurveys() ?? Future.value(const []);
+    });
 
 final surveyDetailsProvider = FutureProvider.autoDispose
     .family<SurveyDetails?, String>((ref, surveyId) {

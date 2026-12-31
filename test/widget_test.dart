@@ -18,6 +18,7 @@ import 'package:surveyra/features/settings/presentation/settings_page.dart';
 import 'package:surveyra/features/surveys/application/survey_providers.dart';
 import 'package:surveyra/features/surveys/data/survey_repository.dart';
 import 'package:surveyra/features/surveys/domain/survey_draft_validators.dart';
+import 'package:surveyra/features/surveys/domain/available_survey.dart';
 import 'package:surveyra/features/surveys/presentation/create_survey_page.dart';
 import 'package:surveyra/features/surveys/domain/survey_question.dart';
 import 'package:surveyra/features/surveys/domain/survey_question_validators.dart';
@@ -66,7 +67,7 @@ void main() {
 
     await tester.tap(find.text('Surveys').last);
     await tester.pumpAndSettle();
-    expect(find.text('No published surveys yet'), findsOneWidget);
+    expect(find.text('No surveys available'), findsOneWidget);
 
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
@@ -110,7 +111,7 @@ void main() {
 
     await tester.tap(find.text('Surveys').last);
     await tester.pumpAndSettle();
-    expect(find.text('Community surveys'), findsOneWidget);
+    expect(find.text('Available surveys'), findsOneWidget);
 
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
@@ -848,7 +849,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Park survey'), findsOneWidget);
-      expect(find.text('Published'), findsOneWidget);
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Start survey'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Parks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Park survey'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Safety'));
+      await tester.pumpAndSettle();
+      expect(find.text('No matching surveys'), findsOneWidget);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -955,6 +963,23 @@ class _InMemorySurveyRepository implements SurveyRepository {
   int publishCalls = 0;
   int closeCalls = 0;
   int deleteSurveyCalls = 0;
+  final Map<String, String> responseIds = {};
+
+  @override
+  Future<List<AvailableSurvey>> loadAvailableSurveys() async => surveys
+      .where((survey) => survey.isPublished)
+      .map(
+        (survey) => AvailableSurvey(
+          survey: survey,
+          responseId: responseIds[survey.id],
+          submittedAt: null,
+        ),
+      )
+      .toList();
+
+  @override
+  Future<String> startResponse(String surveyId) async =>
+      responseIds.putIfAbsent(surveyId, () => 'response-$surveyId');
 
   @override
   Future<List<SurveyDetails>> loadSurveys() async => surveys;

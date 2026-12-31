@@ -1,9 +1,12 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 
 abstract interface class SurveyRepository {
   Future<List<SurveyDetails>> loadSurveys();
+  Future<List<AvailableSurvey>> loadAvailableSurveys();
+  Future<String> startResponse(String surveyId);
   Future<SurveyDetails?> loadSurvey(String surveyId);
 
   Future<String> createDraft({
@@ -62,6 +65,57 @@ class SupabaseSurveyRepository implements SurveyRepository {
         .select(_surveyColumns)
         .order('created_at', ascending: false);
     return rows.map(SurveyDetails.fromJson).toList(growable: false);
+  }
+
+  @override
+  Future<List<AvailableSurvey>> loadAvailableSurveys() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return const [];
+    final surveyRows = await _client
+        .from('surveys')
+        .select(_surveyColumns)
+        .eq('status', 'published')
+        .order('published_at', ascending: false);
+    final responseRows = await _client
+        .from('survey_responses')
+        .select('id,survey_id,submitted_at')
+        .eq('user_id', user.id);
+    final responsesBySurvey = <String, Map<String, dynamic>>{
+      for (final response in responseRows)
+        response['survey_id'] as String: response,
+    };
+    return surveyRows
+        .map((row) {
+          final survey = SurveyDetails.fromJson(row);
+          final response = responsesBySurvey[survey.id];
+          return AvailableSurvey(
+            survey: survey,
+            responseId: response?['id'] as String?,
+            submittedAt: DateTime.tryParse(
+              response?['submitted_at'] as String? ?? '',
+            ),
+          );
+        })
+        .toList(growable: false);
+  }
+
+  @override
+  Future<String> startResponse(String surveyId) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw const AuthException('Sign in to start a survey.');
+    final existing = await _client
+        .from('survey_responses')
+        .select('id')
+        .eq('survey_id', surveyId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    if (existing != null) return existing['id'] as String;
+    final row = await _client
+        .from('survey_responses')
+        .insert({'survey_id': surveyId, 'user_id': user.id})
+        .select('id')
+        .single();
+    return row['id'] as String;
   }
 
   @override

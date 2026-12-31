@@ -25,7 +25,7 @@ steps.
 
 1. Create a Supabase project and enable Email under **Authentication → Sign In / Providers**.
 2. Copy the **Project URL** and **publishable key** from the project dashboard.
-3. Run the SQL migrations in `supabase/migrations/` in filename order in the Supabase SQL Editor. They create profiles and private roles, survey content and response tables with RLS, the role-aware dashboard summary, survey category/deadline fields, admin question functions, and survey lifecycle functions.
+3. Run the SQL migrations in `supabase/migrations/` in filename order in the Supabase SQL Editor. They create profiles and private roles, survey content and response tables with RLS, the role-aware dashboard summary, survey category/deadline fields, admin question functions, survey lifecycle functions, and deadline-aware response access.
 4. Copy `env/supabase.example.json` to `env/supabase.local.json` and fill in the project URL and publishable key. Keep the redirect URL as `surveyra://auth/callback` for Android, or set it to a registered web redirect for a web build.
 5. Run with `flutter run --dart-define-from-file=env/supabase.local.json`.
 6. Add the redirect URL to **Authentication → URL Configuration → Redirect URLs** in the Supabase dashboard. Password recovery emails return to Surveyra, where the password recovery event opens the new password form.
@@ -69,6 +69,8 @@ Admins can preview drafts, edit draft details, publish surveys with questions,
 close published surveys, and delete surveys that have no responses. Members see
 published surveys through Row Level Security; closing a survey removes it from
 their published survey list while preserving its response history.
+Members can search and filter published surveys, start a response before its
+deadline, and return to an in-progress response from the available surveys list.
 
 Members can request a password reset from the sign-in form. Reset links open a
 new password form, and Supabase updates the password only after its recovery
