@@ -2,11 +2,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
+import '../domain/survey_response_answer.dart';
 
 abstract interface class SurveyRepository {
   Future<List<SurveyDetails>> loadSurveys();
   Future<List<AvailableSurvey>> loadAvailableSurveys();
   Future<String> startResponse(String surveyId);
+  Future<List<SurveyResponseAnswer>> loadResponseAnswers(String responseId);
+  Future<void> saveResponseAnswer({
+    required String responseId,
+    required String questionId,
+    required String? text,
+    required Set<String> optionIds,
+  });
+  Future<void> submitResponse(String responseId);
   Future<SurveyDetails?> loadSurvey(String surveyId);
 
   Future<String> createDraft({
@@ -116,6 +125,64 @@ class SupabaseSurveyRepository implements SurveyRepository {
         .select('id')
         .single();
     return row['id'] as String;
+  }
+
+  @override
+  Future<List<SurveyResponseAnswer>> loadResponseAnswers(
+    String responseId,
+  ) async {
+    final rows = await _client
+        .from('survey_answers')
+        .select('question_id,answer_text,survey_answer_options(option_id)')
+        .eq('response_id', responseId);
+    return rows.map(SurveyResponseAnswer.fromJson).toList(growable: false);
+  }
+
+  @override
+  Future<void> saveResponseAnswer({
+    required String responseId,
+    required String questionId,
+    required String? text,
+    required Set<String> optionIds,
+  }) async {
+    final answer = await _client
+        .from('survey_answers')
+        .upsert({
+          'response_id': responseId,
+          'question_id': questionId,
+          'answer_text': text?.trim().isEmpty ?? true ? null : text!.trim(),
+        }, onConflict: 'response_id,question_id')
+        .select('id')
+        .single();
+    final answerId = answer['id'] as String;
+    await _client
+        .from('survey_answer_options')
+        .delete()
+        .eq('answer_id', answerId);
+    if (optionIds.isNotEmpty) {
+      await _client
+          .from('survey_answer_options')
+          .insert(
+            optionIds
+                .map(
+                  (optionId) => {
+                    'answer_id': answerId,
+                    'question_id': questionId,
+                    'option_id': optionId,
+                  },
+                )
+                .toList(growable: false),
+          );
+    }
+  }
+
+  @override
+  Future<void> submitResponse(String responseId) async {
+    await _client
+        .from('survey_responses')
+        .update({'submitted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', responseId)
+        .isFilter('submitted_at', null);
   }
 
   @override

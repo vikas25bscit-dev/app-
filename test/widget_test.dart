@@ -19,6 +19,7 @@ import 'package:surveyra/features/surveys/application/survey_providers.dart';
 import 'package:surveyra/features/surveys/data/survey_repository.dart';
 import 'package:surveyra/features/surveys/domain/survey_draft_validators.dart';
 import 'package:surveyra/features/surveys/domain/available_survey.dart';
+import 'package:surveyra/features/surveys/domain/survey_response_answer.dart';
 import 'package:surveyra/features/surveys/presentation/create_survey_page.dart';
 import 'package:surveyra/features/surveys/domain/survey_question.dart';
 import 'package:surveyra/features/surveys/domain/survey_question_validators.dart';
@@ -26,6 +27,7 @@ import 'package:surveyra/features/surveys/presentation/survey_question_editor_pa
 import 'package:surveyra/features/surveys/presentation/edit_survey_page.dart';
 import 'package:surveyra/features/surveys/presentation/survey_preview_page.dart';
 import 'package:surveyra/features/surveys/presentation/surveys_page.dart';
+import 'package:surveyra/features/surveys/presentation/take_survey_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -872,6 +874,57 @@ void main() {
       expect(find.text('Required'), findsOneWidget);
     },
   );
+
+  testWidgets('member can answer each question type and submit a response', (
+    tester,
+  ) async {
+    final repository = _InMemorySurveyRepository()
+      ..surveys.add(
+        _sampleSurvey('s2', 'Neighborhood check-in', status: 'published'),
+      )
+      ..questions.addAll([
+        _sampleQuestion('text-q', 'What should change?', 1),
+        _choiceQuestion('single-q', 'Pick one priority', 2, 'single_choice', [
+          ('single-a', 'Single A'),
+          ('single-b', 'Single B'),
+        ]),
+        _choiceQuestion('multi-q', 'Pick all interests', 3, 'multiple_choice', [
+          ('multi-a', 'Multi A'),
+          ('multi-b', 'Multi B'),
+        ]),
+      ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [surveyRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(
+          home: TakeSurveyPage(surveyId: 's2', responseId: 'response-s2'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 of 3 answered'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'More green space');
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Single A'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Multi A'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 3 answered'), findsOneWidget);
+    expect(repository.responseAnswers['single-q']?.optionIds, {'single-a'});
+    expect(repository.responseAnswers['multi-q']?.optionIds, {'multi-a'});
+    expect(repository.responseAnswers['text-q']?.text, 'More green space');
+
+    await tester.ensureVisible(find.text('Submit survey'));
+    await tester.tap(find.text('Submit survey'));
+    await tester.pumpAndSettle();
+    expect(repository.submittedResponses, 1);
+    expect(find.text('Your response has been submitted.'), findsOneWidget);
+  });
 }
 
 const _adminSummary = DashboardSummary(
@@ -938,6 +991,29 @@ SurveyQuestion _sampleQuestion(String id, String prompt, int position) =>
       options: const [],
     );
 
+SurveyQuestion _choiceQuestion(
+  String id,
+  String prompt,
+  int position,
+  String type,
+  List<(String, String)> options,
+) => SurveyQuestion(
+  id: id,
+  prompt: prompt,
+  questionType: type,
+  isRequired: true,
+  position: position,
+  options: options.indexed
+      .map(
+        (item) => SurveyQuestionOption(
+          id: item.$2.$1,
+          label: item.$2.$2,
+          position: item.$1 + 1,
+        ),
+      )
+      .toList(),
+);
+
 User _testUser() => User.fromJson({
   'id': 'test-user',
   'app_metadata': <String, dynamic>{},
@@ -964,6 +1040,8 @@ class _InMemorySurveyRepository implements SurveyRepository {
   int closeCalls = 0;
   int deleteSurveyCalls = 0;
   final Map<String, String> responseIds = {};
+  final Map<String, SurveyResponseAnswer> responseAnswers = {};
+  int submittedResponses = 0;
 
   @override
   Future<List<AvailableSurvey>> loadAvailableSurveys() async => surveys
@@ -980,6 +1058,30 @@ class _InMemorySurveyRepository implements SurveyRepository {
   @override
   Future<String> startResponse(String surveyId) async =>
       responseIds.putIfAbsent(surveyId, () => 'response-$surveyId');
+
+  @override
+  Future<List<SurveyResponseAnswer>> loadResponseAnswers(
+    String responseId,
+  ) async => responseAnswers.values.toList();
+
+  @override
+  Future<void> saveResponseAnswer({
+    required String responseId,
+    required String questionId,
+    required String? text,
+    required Set<String> optionIds,
+  }) async {
+    responseAnswers[questionId] = SurveyResponseAnswer(
+      questionId: questionId,
+      text: text,
+      optionIds: optionIds,
+    );
+  }
+
+  @override
+  Future<void> submitResponse(String responseId) async {
+    submittedResponses++;
+  }
 
   @override
   Future<List<SurveyDetails>> loadSurveys() async => surveys;

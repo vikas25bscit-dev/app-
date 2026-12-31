@@ -11,6 +11,7 @@ import '../../features/surveys/presentation/surveys_page.dart';
 import '../../features/surveys/presentation/create_survey_page.dart';
 import '../../features/surveys/presentation/survey_question_editor_page.dart';
 import '../../features/surveys/presentation/survey_preview_page.dart';
+import '../../features/surveys/presentation/take_survey_page.dart';
 import '../../features/surveys/presentation/edit_survey_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../shared/widgets/app_navigation_shell.dart';
@@ -87,6 +88,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/surveys/:surveyId/preview',
         builder: (context, state) =>
             SurveyPreviewPage(surveyId: state.pathParameters['surveyId']!),
+      ),
+      GoRoute(
+        path: '/surveys/:surveyId/take',
+        builder: (context, state) => TakeSurveyPage(
+          surveyId: state.pathParameters['surveyId']!,
+          responseId: state.uri.queryParameters['responseId'],
+        ),
       ),
       GoRoute(
         path: '/reset-password',

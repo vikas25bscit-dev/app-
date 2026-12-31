@@ -71,6 +71,9 @@ published surveys through Row Level Security; closing a survey removes it from
 their published survey list while preserving its response history.
 Members can search and filter published surveys, start a response before its
 deadline, and return to an in-progress response from the available surveys list.
+The take-survey flow saves single-choice, multiple-choice, and text answers as
+members work, tracks answered-question progress, and validates required answers
+before submission.
 
 Members can request a password reset from the sign-in form. Reset links open a
 new password form, and Supabase updates the password only after its recovery

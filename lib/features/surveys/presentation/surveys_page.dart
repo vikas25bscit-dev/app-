@@ -359,7 +359,7 @@ class _AvailableSurveyContentState
           item.responseId ??
           await ref.read(surveyRepositoryProvider)!.startResponse(id);
       ref.invalidate(availableSurveysProvider);
-      if (mounted) context.push('/surveys/$id/preview?responseId=$responseId');
+      if (mounted) context.push('/surveys/$id/take?responseId=$responseId');
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
