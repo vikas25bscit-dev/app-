@@ -8,6 +8,7 @@ import '../../features/authentication/presentation/reset_password_page.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/onboarding/presentation/splash_page.dart';
 import '../../features/surveys/presentation/surveys_page.dart';
+import '../../features/surveys/presentation/create_survey_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../shared/widgets/app_navigation_shell.dart';
 
@@ -63,6 +64,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin',
         builder: (context, state) => const AdminDashboardPage(),
+      ),
+      GoRoute(
+        path: '/admin/surveys/create',
+        builder: (context, state) => const CreateSurveyPage(),
       ),
       GoRoute(
         path: '/reset-password',

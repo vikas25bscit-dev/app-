@@ -103,9 +103,9 @@ class AdminDashboard extends StatelessWidget {
     ],
     actions: [
       _QuickAction(
-        label: 'Manage surveys',
+        label: 'Create survey',
         icon: Icons.edit_note_outlined,
-        onPressed: () => context.go('/surveys'),
+        onPressed: () => context.go('/admin/surveys/create'),
       ),
       _QuickAction(
         label: 'Admin workspace',

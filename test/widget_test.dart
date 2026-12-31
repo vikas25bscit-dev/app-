@@ -15,6 +15,10 @@ import 'package:surveyra/features/dashboard/application/dashboard_providers.dart
 import 'package:surveyra/features/dashboard/domain/dashboard_summary.dart';
 import 'package:surveyra/features/home/presentation/home_page.dart';
 import 'package:surveyra/features/settings/presentation/settings_page.dart';
+import 'package:surveyra/features/surveys/application/survey_providers.dart';
+import 'package:surveyra/features/surveys/data/survey_repository.dart';
+import 'package:surveyra/features/surveys/domain/survey_draft_validators.dart';
+import 'package:surveyra/features/surveys/presentation/create_survey_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -375,7 +379,7 @@ void main() {
     expect(find.text('All surveys'), findsOneWidget);
     expect(find.text('Published'), findsOneWidget);
     expect(find.text('Responses'), findsOneWidget);
-    expect(find.text('Manage surveys'), findsOneWidget);
+    expect(find.text('Create survey'), findsOneWidget);
     expect(find.text('Mira Chen responded'), findsOneWidget);
     expect(find.text('Open surveys'), findsNothing);
   });
@@ -463,6 +467,104 @@ void main() {
       expect(find.text('Signed out successfully.'), findsOneWidget);
     },
   );
+
+  testWidgets('admin can validate and save a survey draft', (tester) async {
+    final repository = _InMemorySurveyRepository();
+    const adminSummary = DashboardSummary(
+      role: DashboardRole.admin,
+      stats: {'total_surveys': 0, 'published_surveys': 0, 'total_responses': 0},
+      recentActivity: [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => adminSummary),
+          surveyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: CreateSurveyPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Save as draft'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save as draft'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter a title with at least 3 characters.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Enter a short description for this survey.'),
+      findsOneWidget,
+    );
+    expect(repository.savedTitle, isNull);
+
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'Park improvements',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'Collect ideas for the neighborhood park.',
+    );
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Safety').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save as draft'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save as draft'));
+    await tester.pumpAndSettle();
+
+    expect(repository.savedTitle, 'Park improvements');
+    expect(repository.savedCategory, 'Safety');
+    expect(repository.savedDeadline, isNull);
+    expect(
+      find.text('Survey draft saved. You can add questions before publishing.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('community member cannot open survey creation', (tester) async {
+    const memberSummary = DashboardSummary(
+      role: DashboardRole.communityMember,
+      stats: {'available_surveys': 0, 'submitted_responses': 0},
+      recentActivity: [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => memberSummary),
+        ],
+        child: const MaterialApp(home: CreateSurveyPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Administrator access required'), findsOneWidget);
+    expect(find.text('Save as draft'), findsNothing);
+  });
+
+  test(
+    'survey draft validation rejects expired deadlines and invalid text',
+    () {
+      final today = DateTime(2026, 12, 31);
+      expect(SurveyDraftValidators.title('Hi'), isNotNull);
+      expect(SurveyDraftValidators.title('Park improvements'), isNull);
+      expect(SurveyDraftValidators.description(''), isNotNull);
+      expect(SurveyDraftValidators.category('Unknown'), isNotNull);
+      expect(SurveyDraftValidators.deadline(today, today), isNotNull);
+      expect(
+        SurveyDraftValidators.deadline(
+          today.add(const Duration(days: 1)),
+          today,
+        ),
+        isNull,
+      );
+    },
+  );
 }
 
 User _testUser() => User.fromJson({
@@ -473,6 +575,27 @@ User _testUser() => User.fromJson({
   'created_at': '2026-01-01T00:00:00.000Z',
   'email': 'neighbor@example.org',
 })!;
+
+class _InMemorySurveyRepository implements SurveyRepository {
+  String? savedTitle;
+  String? savedDescription;
+  String? savedCategory;
+  DateTime? savedDeadline;
+
+  @override
+  Future<String> createDraft({
+    required String title,
+    required String description,
+    required String category,
+    required DateTime? deadline,
+  }) async {
+    savedTitle = title;
+    savedDescription = description;
+    savedCategory = category;
+    savedDeadline = deadline;
+    return 'draft-id';
+  }
+}
 
 class _InMemoryAuthRepository implements AuthRepository {
   _InMemoryAuthRepository({this.user, this.profileName});
