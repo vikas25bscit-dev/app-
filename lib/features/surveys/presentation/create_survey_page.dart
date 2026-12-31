@@ -24,6 +24,7 @@ class _CreateSurveyPageState extends ConsumerState<CreateSurveyPage> {
   String _category = SurveyDraftValidators.categories.first;
   DateTime? _deadline;
   bool _saving = false;
+  String? _savedSurveyId;
   String? _message;
   bool _messageIsError = false;
 
@@ -190,9 +191,25 @@ class _CreateSurveyPageState extends ConsumerState<CreateSurveyPage> {
                       label: Text(_saving ? 'Saving draft…' : 'Save as draft'),
                     ),
                     if (_message != null && !_messageIsError)
-                      TextButton(
-                        onPressed: _saving ? null : _resetForm,
-                        child: const Text('Create another draft'),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: AppTokens.spaceSm,
+                        children: [
+                          if (_savedSurveyId != null)
+                            TextButton.icon(
+                              onPressed: _saving
+                                  ? null
+                                  : () => context.push(
+                                      '/admin/surveys/$_savedSurveyId/questions',
+                                    ),
+                              icon: const Icon(Icons.playlist_add),
+                              label: const Text('Add questions'),
+                            ),
+                          TextButton(
+                            onPressed: _saving ? null : _resetForm,
+                            child: const Text('Create another draft'),
+                          ),
+                        ],
                       ),
                   ],
                 ),
@@ -241,7 +258,7 @@ class _CreateSurveyPageState extends ConsumerState<CreateSurveyPage> {
       _messageIsError = false;
     });
     try {
-      await repository.createDraft(
+      final surveyId = await repository.createDraft(
         title: _titleController.text,
         description: _descriptionController.text,
         category: _category,
@@ -250,6 +267,7 @@ class _CreateSurveyPageState extends ConsumerState<CreateSurveyPage> {
       if (mounted) {
         ref.invalidate(dashboardSummaryProvider);
         setState(() {
+          _savedSurveyId = surveyId;
           _message =
               'Survey draft saved. You can add questions before publishing.';
           _messageIsError = false;
@@ -275,6 +293,7 @@ class _CreateSurveyPageState extends ConsumerState<CreateSurveyPage> {
     setState(() {
       _category = SurveyDraftValidators.categories.first;
       _deadline = null;
+      _savedSurveyId = null;
       _message = null;
       _messageIsError = false;
     });

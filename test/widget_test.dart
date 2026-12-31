@@ -19,6 +19,9 @@ import 'package:surveyra/features/surveys/application/survey_providers.dart';
 import 'package:surveyra/features/surveys/data/survey_repository.dart';
 import 'package:surveyra/features/surveys/domain/survey_draft_validators.dart';
 import 'package:surveyra/features/surveys/presentation/create_survey_page.dart';
+import 'package:surveyra/features/surveys/domain/survey_question.dart';
+import 'package:surveyra/features/surveys/domain/survey_question_validators.dart';
+import 'package:surveyra/features/surveys/presentation/survey_question_editor_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -565,6 +568,125 @@ void main() {
       );
     },
   );
+
+  testWidgets('admin creates a required text question', (tester) async {
+    final repository = _InMemorySurveyRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith(
+            (ref) async => const DashboardSummary(
+              role: DashboardRole.admin,
+              stats: {
+                'total_surveys': 1,
+                'published_surveys': 0,
+                'total_responses': 0,
+              },
+              recentActivity: [],
+            ),
+          ),
+          surveyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(
+          home: SurveyQuestionEditorPage(surveyId: 'draft-id'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'How do you use this park?',
+    );
+    await tester.ensureVisible(find.text('Add question'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add question'));
+    await tester.pumpAndSettle();
+    expect(repository.savedQuestionType, 'short_text');
+    expect(repository.savedRequired, isTrue);
+    expect(repository.savedOptions, isEmpty);
+    expect(find.text('How do you use this park?'), findsOneWidget);
+    expect(find.text('Required'), findsOneWidget);
+  });
+
+  testWidgets('admin configures multiple-choice options as optional', (
+    tester,
+  ) async {
+    final repository = _InMemorySurveyRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith(
+            (ref) async => const DashboardSummary(
+              role: DashboardRole.admin,
+              stats: {
+                'total_surveys': 1,
+                'published_surveys': 0,
+                'total_responses': 0,
+              },
+              recentActivity: [],
+            ),
+          ),
+          surveyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(
+          home: SurveyQuestionEditorPage(surveyId: 'draft-id'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Which park do you visit?',
+    );
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Multiple choice').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(1), 'North Park');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Riverside Park');
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.ensureVisible(find.text('Add question'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add question'));
+    await tester.pumpAndSettle();
+    expect(repository.savedQuestionType, 'multiple_choice');
+    expect(repository.savedRequired, isFalse);
+    expect(repository.savedOptions, ['North Park', 'Riverside Park']);
+    expect(find.text('Optional'), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Choose your preferred park.',
+    );
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Single choice').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(1), 'North Park');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Riverside Park');
+    await tester.ensureVisible(find.text('Add question'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add question'));
+    await tester.pumpAndSettle();
+    expect(repository.questions.last.questionType, 'single_choice');
+    expect(repository.questions.last.options, hasLength(2));
+  });
+
+  test('question validation requires unique options for choice questions', () {
+    expect(SurveyQuestionValidators.prompt(''), isNotNull);
+    expect(SurveyQuestionValidators.options([], 'single_choice'), isNotNull);
+    expect(
+      SurveyQuestionValidators.options(['Yes', ' yes '], 'multiple_choice'),
+      'Answer options must be unique.',
+    );
+    expect(SurveyQuestionValidators.options([], 'short_text'), isNull);
+  });
 }
 
 User _testUser() => User.fromJson({
@@ -581,6 +703,10 @@ class _InMemorySurveyRepository implements SurveyRepository {
   String? savedDescription;
   String? savedCategory;
   DateTime? savedDeadline;
+  String? savedQuestionType;
+  bool? savedRequired;
+  List<String> savedOptions = const [];
+  final List<SurveyQuestion> questions = [];
 
   @override
   Future<String> createDraft({
@@ -594,6 +720,41 @@ class _InMemorySurveyRepository implements SurveyRepository {
     savedCategory = category;
     savedDeadline = deadline;
     return 'draft-id';
+  }
+
+  @override
+  Future<List<SurveyQuestion>> loadQuestions(String surveyId) async =>
+      questions;
+
+  @override
+  Future<void> createQuestion({
+    required String surveyId,
+    required String prompt,
+    required String questionType,
+    required bool isRequired,
+    required List<String> options,
+  }) async {
+    savedQuestionType = questionType;
+    savedRequired = isRequired;
+    savedOptions = options;
+    questions.add(
+      SurveyQuestion(
+        id: 'question-${questions.length + 1}',
+        prompt: prompt,
+        questionType: questionType,
+        isRequired: isRequired,
+        position: questions.length + 1,
+        options: options.indexed
+            .map(
+              (item) => SurveyQuestionOption(
+                id: 'option-${item.$1 + 1}',
+                label: item.$2,
+                position: item.$1 + 1,
+              ),
+            )
+            .toList(),
+      ),
+    );
   }
 }
 
