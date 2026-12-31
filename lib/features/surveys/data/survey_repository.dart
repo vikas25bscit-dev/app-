@@ -9,6 +9,7 @@ abstract interface class SurveyRepository {
   Future<List<AvailableSurvey>> loadAvailableSurveys();
   Future<String> startResponse(String surveyId);
   Future<List<SurveyResponseAnswer>> loadResponseAnswers(String responseId);
+  Future<bool> hasSubmittedResponse(String responseId);
   Future<void> saveResponseAnswer({
     required String responseId,
     required String questionId,
@@ -119,12 +120,24 @@ class SupabaseSurveyRepository implements SurveyRepository {
         .eq('user_id', user.id)
         .maybeSingle();
     if (existing != null) return existing['id'] as String;
-    final row = await _client
-        .from('survey_responses')
-        .insert({'survey_id': surveyId, 'user_id': user.id})
-        .select('id')
-        .single();
-    return row['id'] as String;
+    try {
+      final row = await _client
+          .from('survey_responses')
+          .insert({'survey_id': surveyId, 'user_id': user.id})
+          .select('id')
+          .single();
+      return row['id'] as String;
+    } on PostgrestException catch (error) {
+      if (error.code != '23505') rethrow;
+      final racedResponse = await _client
+          .from('survey_responses')
+          .select('id')
+          .eq('survey_id', surveyId)
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (racedResponse == null) rethrow;
+      return racedResponse['id'] as String;
+    }
   }
 
   @override
@@ -178,11 +191,26 @@ class SupabaseSurveyRepository implements SurveyRepository {
 
   @override
   Future<void> submitResponse(String responseId) async {
-    await _client
+    final updated = await _client
         .from('survey_responses')
         .update({'submitted_at': DateTime.now().toUtc().toIso8601String()})
         .eq('id', responseId)
-        .isFilter('submitted_at', null);
+        .isFilter('submitted_at', null)
+        .select('id')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError('This survey response was already submitted.');
+    }
+  }
+
+  @override
+  Future<bool> hasSubmittedResponse(String responseId) async {
+    final row = await _client
+        .from('survey_responses')
+        .select('submitted_at')
+        .eq('id', responseId)
+        .maybeSingle();
+    return row?['submitted_at'] != null;
   }
 
   @override

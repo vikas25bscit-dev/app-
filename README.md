@@ -73,7 +73,9 @@ Members can search and filter published surveys, start a response before its
 deadline, and return to an in-progress response from the available surveys list.
 The take-survey flow saves single-choice, multiple-choice, and text answers as
 members work, tracks answered-question progress, and validates required answers
-before submission.
+before submission. PostgreSQL enforces one response per member and survey;
+submissions only transition an unsubmitted response once. Successful submissions
+show a confirmation screen with a direct link to response history.
 
 Members can request a password reset from the sign-in form. Reset links open a
 new password form, and Supabase updates the password only after its recovery

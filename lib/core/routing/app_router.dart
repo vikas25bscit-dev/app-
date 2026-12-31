@@ -12,6 +12,7 @@ import '../../features/surveys/presentation/create_survey_page.dart';
 import '../../features/surveys/presentation/survey_question_editor_page.dart';
 import '../../features/surveys/presentation/survey_preview_page.dart';
 import '../../features/surveys/presentation/take_survey_page.dart';
+import '../../features/surveys/presentation/survey_completion_page.dart';
 import '../../features/surveys/presentation/edit_survey_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../shared/widgets/app_navigation_shell.dart';
@@ -95,6 +96,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           surveyId: state.pathParameters['surveyId']!,
           responseId: state.uri.queryParameters['responseId'],
         ),
+      ),
+      GoRoute(
+        path: '/surveys/:surveyId/complete',
+        builder: (context, state) =>
+            SurveyCompletionPage(surveyId: state.pathParameters['surveyId']!),
       ),
       GoRoute(
         path: '/reset-password',

@@ -80,6 +80,7 @@ class _TakeSurveyQuestions extends ConsumerWidget {
             )
           : _TakeSurveyForm(
               key: ValueKey(responseId),
+              surveyId: surveyId,
               surveyTitle: title,
               responseId: responseId!,
               questions: items,
@@ -90,12 +91,14 @@ class _TakeSurveyQuestions extends ConsumerWidget {
 
 class _TakeSurveyForm extends ConsumerStatefulWidget {
   const _TakeSurveyForm({
+    required this.surveyId,
     required this.surveyTitle,
     required this.responseId,
     required this.questions,
     super.key,
   });
 
+  final String surveyId;
   final String surveyTitle;
   final String responseId;
   final List<SurveyQuestion> questions;
@@ -105,20 +108,26 @@ class _TakeSurveyForm extends ConsumerStatefulWidget {
 }
 
 class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
-  late final Future<List<SurveyResponseAnswer>> _initialAnswers;
+  late final Future<(List<SurveyResponseAnswer>, bool)> _initialResponse;
   final Map<String, SurveyResponseAnswer> _answers = {};
   final Map<String, TextEditingController> _controllers = {};
   Future<void> _saveQueue = Future.value();
   int _currentIndex = 0;
   bool _submitting = false;
   bool _submitted = false;
+  bool _redirectingToCompletion = false;
 
   @override
   void initState() {
     super.initState();
-    _initialAnswers = ref
-        .read(surveyRepositoryProvider)!
-        .loadResponseAnswers(widget.responseId);
+    _initialResponse = _loadInitialResponse();
+  }
+
+  Future<(List<SurveyResponseAnswer>, bool)> _loadInitialResponse() async {
+    final repository = ref.read(surveyRepositoryProvider)!;
+    final answers = await repository.loadResponseAnswers(widget.responseId);
+    final submitted = await repository.hasSubmittedResponse(widget.responseId);
+    return (answers, submitted);
   }
 
   @override
@@ -132,8 +141,8 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
   @override
   Widget build(
     BuildContext context,
-  ) => FutureBuilder<List<SurveyResponseAnswer>>(
-    future: _initialAnswers,
+  ) => FutureBuilder<(List<SurveyResponseAnswer>, bool)>(
+    future: _initialResponse,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return const _TakeMessage(
@@ -144,8 +153,17 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      if (_answers.isEmpty && snapshot.data!.isNotEmpty) {
-        for (final answer in snapshot.data!) {
+      if (snapshot.data!.$2) {
+        if (!_redirectingToCompletion) {
+          _redirectingToCompletion = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) context.go('/surveys/${widget.surveyId}/complete');
+          });
+        }
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_answers.isEmpty && snapshot.data!.$1.isNotEmpty) {
+        for (final answer in snapshot.data!.$1) {
           _answers[answer.questionId] = answer;
         }
       }
@@ -414,8 +432,9 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
           _submitted = true;
           _submitting = false;
         });
+        ref.invalidate(availableSurveysProvider);
+        context.go('/surveys/${widget.surveyId}/complete');
       }
-      ref.invalidate(availableSurveysProvider);
     } catch (_) {
       if (mounted) {
         setState(() => _submitting = false);

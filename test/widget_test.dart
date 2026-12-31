@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:surveyra/app/surveyra_app.dart';
 import 'package:surveyra/core/theme/theme_mode_provider.dart';
@@ -28,6 +29,7 @@ import 'package:surveyra/features/surveys/presentation/edit_survey_page.dart';
 import 'package:surveyra/features/surveys/presentation/survey_preview_page.dart';
 import 'package:surveyra/features/surveys/presentation/surveys_page.dart';
 import 'package:surveyra/features/surveys/presentation/take_survey_page.dart';
+import 'package:surveyra/features/surveys/presentation/survey_completion_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -893,12 +895,38 @@ void main() {
           ('multi-b', 'Multi B'),
         ]),
       ]);
+    final router = GoRouter(
+      initialLocation: '/surveys/s2/take?responseId=response-s2',
+      routes: [
+        GoRoute(
+          path: '/surveys/:surveyId/take',
+          builder: (context, state) => TakeSurveyPage(
+            surveyId: state.pathParameters['surveyId']!,
+            responseId: state.uri.queryParameters['responseId'],
+          ),
+        ),
+        GoRoute(
+          path: '/surveys/:surveyId/complete',
+          builder: (context, state) =>
+              SurveyCompletionPage(surveyId: state.pathParameters['surveyId']!),
+        ),
+        GoRoute(
+          path: '/history',
+          builder: (context, state) =>
+              const Scaffold(body: Text('History destination')),
+        ),
+        GoRoute(
+          path: '/surveys',
+          builder: (context, state) =>
+              const Scaffold(body: Text('Available surveys destination')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [surveyRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(
-          home: TakeSurveyPage(surveyId: 's2', responseId: 'response-s2'),
-        ),
+        child: MaterialApp.router(routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();
@@ -939,8 +967,65 @@ void main() {
     await tester.tap(find.text('Submit'));
     await tester.pumpAndSettle();
     expect(repository.submittedResponses, 1);
-    expect(find.text('Your response has been submitted.'), findsOneWidget);
+    expect(
+      find.text('Thank you for sharing your perspective.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Your response has been submitted and added to your history.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('View response history'));
+    await tester.pumpAndSettle();
+    expect(find.text('History destination'), findsOneWidget);
+    await expectLater(
+      repository.submitResponse('response-s2'),
+      throwsStateError,
+    );
   });
+
+  testWidgets(
+    'a previously submitted response opens completion without resubmitting',
+    (tester) async {
+      final repository = _InMemorySurveyRepository()
+        ..surveys.add(
+          _sampleSurvey('s3', 'Completed survey', status: 'published'),
+        )
+        ..questions.add(_sampleQuestion('q3', 'Previously answered?', 1))
+        ..submittedResponseIds.add('response-s3');
+      final router = GoRouter(
+        initialLocation: '/surveys/s3/take?responseId=response-s3',
+        routes: [
+          GoRoute(
+            path: '/surveys/:surveyId/take',
+            builder: (context, state) => TakeSurveyPage(
+              surveyId: state.pathParameters['surveyId']!,
+              responseId: state.uri.queryParameters['responseId'],
+            ),
+          ),
+          GoRoute(
+            path: '/surveys/:surveyId/complete',
+            builder: (context, state) => SurveyCompletionPage(
+              surveyId: state.pathParameters['surveyId']!,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [surveyRepositoryProvider.overrideWithValue(repository)],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Thank you for sharing your perspective.'),
+        findsOneWidget,
+      );
+      expect(repository.submittedResponses, 0);
+    },
+  );
 }
 
 const _adminSummary = DashboardSummary(
@@ -1057,6 +1142,7 @@ class _InMemorySurveyRepository implements SurveyRepository {
   int deleteSurveyCalls = 0;
   final Map<String, String> responseIds = {};
   final Map<String, SurveyResponseAnswer> responseAnswers = {};
+  final Set<String> submittedResponseIds = {};
   int submittedResponses = 0;
 
   @override
@@ -1096,8 +1182,15 @@ class _InMemorySurveyRepository implements SurveyRepository {
 
   @override
   Future<void> submitResponse(String responseId) async {
+    if (!submittedResponseIds.add(responseId)) {
+      throw StateError('This survey response was already submitted.');
+    }
     submittedResponses++;
   }
+
+  @override
+  Future<bool> hasSubmittedResponse(String responseId) async =>
+      submittedResponseIds.contains(responseId);
 
   @override
   Future<List<SurveyDetails>> loadSurveys() async => surveys;
