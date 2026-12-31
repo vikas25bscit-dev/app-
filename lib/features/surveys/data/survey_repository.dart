@@ -19,6 +19,18 @@ abstract interface class SurveyRepository {
     required bool isRequired,
     required List<String> options,
   });
+
+  Future<void> updateQuestion({
+    required String questionId,
+    required String prompt,
+    required String questionType,
+    required bool isRequired,
+    required List<String> options,
+  });
+
+  Future<void> deleteQuestion(String questionId);
+
+  Future<void> reorderQuestions(String surveyId, List<String> questionIds);
 }
 
 class SupabaseSurveyRepository implements SurveyRepository {
@@ -79,6 +91,45 @@ class SupabaseSurveyRepository implements SurveyRepository {
         'p_is_required': isRequired,
         'p_options': options.map((option) => option.trim()).toList(),
       },
+    );
+  }
+
+  @override
+  Future<void> updateQuestion({
+    required String questionId,
+    required String prompt,
+    required String questionType,
+    required bool isRequired,
+    required List<String> options,
+  }) async {
+    await _client.rpc(
+      'update_survey_question',
+      params: {
+        'p_question_id': questionId,
+        'p_prompt': prompt.trim(),
+        'p_question_type': questionType,
+        'p_is_required': isRequired,
+        'p_options': options.map((option) => option.trim()).toList(),
+      },
+    );
+  }
+
+  @override
+  Future<void> deleteQuestion(String questionId) async {
+    await _client.rpc(
+      'delete_survey_question',
+      params: {'p_question_id': questionId},
+    );
+  }
+
+  @override
+  Future<void> reorderQuestions(
+    String surveyId,
+    List<String> questionIds,
+  ) async {
+    await _client.rpc(
+      'reorder_survey_questions',
+      params: {'p_survey_id': surveyId, 'p_question_ids': questionIds},
     );
   }
 }

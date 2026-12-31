@@ -241,6 +241,7 @@ class _SurveyQuestionEditorPageState
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppTokens.spaceSm),
+              if (_saving) const LinearProgressIndicator(),
               questions.when(
                 loading: () => const AppSurfaceCard(
                   child: Center(child: CircularProgressIndicator()),
@@ -268,14 +269,27 @@ class _SurveyQuestionEditorPageState
                       )
                     : Column(
                         children: items
-                            .map(
-                              (question) => Padding(
+                            .asMap()
+                            .entries
+                            .map((entry) {
+                              final index = entry.key;
+                              final question = entry.value;
+                              return Padding(
                                 padding: const EdgeInsets.only(
                                   bottom: AppTokens.spaceSm,
                                 ),
-                                child: _QuestionCard(question: question),
-                              ),
-                            )
+                                child: _QuestionCard(
+                                  question: question,
+                                  canMoveUp: index > 0,
+                                  canMoveDown: index < items.length - 1,
+                                  enabled: !_saving,
+                                  onEdit: () => _editQuestion(question),
+                                  onDelete: () => _confirmDelete(question),
+                                  onMoveUp: () => _confirmMove(index, -1),
+                                  onMoveDown: () => _confirmMove(index, 1),
+                                ),
+                              );
+                            })
                             .toList(growable: false),
                       ),
               ),
@@ -360,6 +374,123 @@ class _SurveyQuestionEditorPageState
     }
   }
 
+  Future<void> _editQuestion(SurveyQuestion question) async {
+    final edit = await showDialog<_QuestionEditDraft>(
+      context: context,
+      builder: (context) => _QuestionEditDialog(question: question),
+    );
+    if (edit == null) return;
+    final repository = ref.read(surveyRepositoryProvider);
+    if (repository == null) return;
+    await _performQuestionChange(
+      () => repository.updateQuestion(
+        questionId: question.id,
+        prompt: edit.prompt,
+        questionType: edit.questionType,
+        isRequired: edit.isRequired,
+        options: edit.options,
+      ),
+      'Question changes saved.',
+    );
+  }
+
+  Future<void> _confirmDelete(SurveyQuestion question) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.delete_outline),
+        title: const Text('Delete question?'),
+        content: Text(
+          '“${question.prompt}” and its answer options will be removed from this draft.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete question'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final repository = ref.read(surveyRepositoryProvider);
+    if (repository == null) return;
+    await _performQuestionChange(
+      () => repository.deleteQuestion(question.id),
+      'Question deleted.',
+    );
+  }
+
+  Future<void> _confirmMove(int currentIndex, int direction) async {
+    final questions = ref.read(surveyQuestionsProvider(widget.surveyId)).value;
+    if (questions == null) return;
+    final destination = currentIndex + direction;
+    if (destination < 0 || destination >= questions.length) return;
+    final question = questions[currentIndex];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.swap_vert),
+        title: const Text('Change question order?'),
+        content: Text(
+          'Move “${question.prompt}” to position ${destination + 1}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Move question'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final reordered = [...questions];
+    final moved = reordered.removeAt(currentIndex);
+    reordered.insert(destination, moved);
+    final repository = ref.read(surveyRepositoryProvider);
+    if (repository == null) return;
+    await _performQuestionChange(
+      () => repository.reorderQuestions(
+        widget.surveyId,
+        reordered.map((item) => item.id).toList(growable: false),
+      ),
+      'Question order saved.',
+    );
+  }
+
+  Future<void> _performQuestionChange(
+    Future<void> Function() change,
+    String successMessage,
+  ) async {
+    setState(() {
+      _saving = true;
+      _feedback = null;
+      _feedbackIsError = false;
+    });
+    try {
+      await change();
+      ref.invalidate(surveyQuestionsProvider(widget.surveyId));
+      if (mounted) setState(() => _feedback = successMessage);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _feedback =
+              'Could not save this change. Check the draft and try again.';
+          _feedbackIsError = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   void _clearFeedback() {
     if (_feedback == null) return;
     setState(() {
@@ -370,8 +501,25 @@ class _SurveyQuestionEditorPageState
 }
 
 class _QuestionCard extends StatelessWidget {
-  const _QuestionCard({required this.question});
+  const _QuestionCard({
+    required this.question,
+    required this.canMoveUp,
+    required this.canMoveDown,
+    required this.enabled,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onMoveUp,
+    required this.onMoveDown,
+  });
+
   final SurveyQuestion question;
+  final bool canMoveUp;
+  final bool canMoveDown;
+  final bool enabled;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback onMoveUp;
+  final VoidCallback onMoveDown;
 
   @override
   Widget build(BuildContext context) => AppSurfaceCard(
@@ -394,7 +542,36 @@ class _QuestionCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppTokens.spaceSm),
-        Text(question.typeLabel, style: Theme.of(context).textTheme.bodySmall),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                question.typeLabel,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Move question up',
+              onPressed: enabled && canMoveUp ? onMoveUp : null,
+              icon: const Icon(Icons.arrow_upward),
+            ),
+            IconButton(
+              tooltip: 'Move question down',
+              onPressed: enabled && canMoveDown ? onMoveDown : null,
+              icon: const Icon(Icons.arrow_downward),
+            ),
+            IconButton(
+              tooltip: 'Edit question',
+              onPressed: enabled ? onEdit : null,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton(
+              tooltip: 'Delete question',
+              onPressed: enabled ? onDelete : null,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
+        ),
         if (question.options.isNotEmpty) ...[
           const SizedBox(height: AppTokens.spaceSm),
           Wrap(
@@ -408,6 +585,194 @@ class _QuestionCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _QuestionEditDraft {
+  const _QuestionEditDraft({
+    required this.prompt,
+    required this.questionType,
+    required this.isRequired,
+    required this.options,
+  });
+
+  final String prompt;
+  final String questionType;
+  final bool isRequired;
+  final List<String> options;
+}
+
+class _QuestionEditDialog extends StatefulWidget {
+  const _QuestionEditDialog({required this.question});
+  final SurveyQuestion question;
+
+  @override
+  State<_QuestionEditDialog> createState() => _QuestionEditDialogState();
+}
+
+class _QuestionEditDialogState extends State<_QuestionEditDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _prompt;
+  late final List<TextEditingController> _options;
+  late String _questionType;
+  late bool _isRequired;
+
+  @override
+  void initState() {
+    super.initState();
+    _prompt = TextEditingController(text: widget.question.prompt);
+    _questionType = widget.question.questionType;
+    _isRequired = widget.question.isRequired;
+    final optionLabels = widget.question.options
+        .map((option) => option.label)
+        .toList();
+    if (_questionType != 'short_text' && optionLabels.length < 2) {
+      optionLabels.addAll(List.filled(2 - optionLabels.length, ''));
+    }
+    _options = optionLabels
+        .map((label) => TextEditingController(text: label))
+        .toList();
+  }
+
+  @override
+  void dispose() {
+    _prompt.dispose();
+    for (final option in _options) {
+      option.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit question'),
+    content: SizedBox(
+      width: 540,
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _prompt,
+                maxLength: 2000,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Question text'),
+                validator: SurveyQuestionValidators.prompt,
+              ),
+              const SizedBox(height: AppTokens.spaceSm),
+              DropdownButtonFormField<String>(
+                key: ValueKey('edit-question-type-$_questionType'),
+                initialValue: _questionType,
+                decoration: const InputDecoration(labelText: 'Answer type'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'short_text',
+                    child: Text('Text response'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'single_choice',
+                    child: Text('Single choice'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'multiple_choice',
+                    child: Text('Multiple choice'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _questionType = value;
+                    if (value != 'short_text' && _options.length < 2) {
+                      _options.addAll(
+                        List.generate(
+                          2 - _options.length,
+                          (_) => TextEditingController(),
+                        ),
+                      );
+                    }
+                  });
+                },
+              ),
+              if (_questionType != 'short_text') ...[
+                const SizedBox(height: AppTokens.spaceMd),
+                for (var index = 0; index < _options.length; index++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppTokens.spaceSm),
+                    child: TextFormField(
+                      key: ValueKey('edit-option-$index-${_options.length}'),
+                      controller: _options[index],
+                      maxLength: 500,
+                      decoration: InputDecoration(
+                        labelText: 'Option ${index + 1}',
+                        counterText: '',
+                        suffixIcon: _options.length <= 2
+                            ? null
+                            : IconButton(
+                                tooltip: 'Remove option ${index + 1}',
+                                onPressed: () => setState(() {
+                                  _options.removeAt(index).dispose();
+                                }),
+                                icon: const Icon(Icons.close),
+                              ),
+                      ),
+                      validator: SurveyQuestionValidators.option,
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _options.length >= 10
+                        ? null
+                        : () => setState(
+                            () => _options.add(TextEditingController()),
+                          ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add option'),
+                  ),
+                ),
+              ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Required question'),
+                value: _isRequired,
+                onChanged: (value) => setState(() => _isRequired = value),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('Save changes')),
+    ],
+  );
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    final options = _questionType == 'short_text'
+        ? const <String>[]
+        : _options.map((option) => option.text.trim()).toList();
+    final error = SurveyQuestionValidators.options(options, _questionType);
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    Navigator.of(context).pop(
+      _QuestionEditDraft(
+        prompt: _prompt.text.trim(),
+        questionType: _questionType,
+        isRequired: _isRequired,
+        options: options,
+      ),
+    );
+  }
 }
 
 class _FeedbackMessage extends StatelessWidget {

@@ -687,7 +687,96 @@ void main() {
     );
     expect(SurveyQuestionValidators.options([], 'short_text'), isNull);
   });
+
+  testWidgets('admin edits a question and saves the change', (tester) async {
+    final repository = _InMemorySurveyRepository();
+    repository.questions.add(_sampleQuestion('q1', 'Original question', 1));
+    await tester.pumpWidget(_questionEditorApp(repository));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Edit question'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit question'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Updated question');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repository.updateCalls, 1);
+    expect(repository.questions.single.prompt, 'Updated question');
+    expect(find.text('Question changes saved.'), findsOneWidget);
+  });
+
+  testWidgets('admin confirms question reorder and deletion', (tester) async {
+    final repository = _InMemorySurveyRepository()
+      ..questions.addAll([
+        _sampleQuestion('q1', 'First question', 1),
+        _sampleQuestion('q2', 'Second question', 2),
+      ]);
+    await tester.pumpWidget(_questionEditorApp(repository));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Move question down').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Move question down').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Change question order?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repository.reorderCalls, 0);
+
+    await tester.tap(find.byTooltip('Move question down').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move question'));
+    await tester.pumpAndSettle();
+    expect(repository.reorderCalls, 1);
+    expect(repository.questions.first.id, 'q2');
+
+    await tester.ensureVisible(find.byTooltip('Delete question').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete question').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete question?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repository.deleteCalls, 0);
+
+    await tester.tap(find.byTooltip('Delete question').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete question'));
+    await tester.pumpAndSettle();
+    expect(repository.deleteCalls, 1);
+    expect(repository.questions.single.id, 'q1');
+  });
 }
+
+Widget _questionEditorApp(_InMemorySurveyRepository repository) =>
+    ProviderScope(
+      overrides: [
+        dashboardSummaryProvider.overrideWith(
+          (ref) async => const DashboardSummary(
+            role: DashboardRole.admin,
+            stats: {
+              'total_surveys': 1,
+              'published_surveys': 0,
+              'total_responses': 0,
+            },
+            recentActivity: [],
+          ),
+        ),
+        surveyRepositoryProvider.overrideWithValue(repository),
+      ],
+      child: const MaterialApp(
+        home: SurveyQuestionEditorPage(surveyId: 'draft-id'),
+      ),
+    );
+
+SurveyQuestion _sampleQuestion(String id, String prompt, int position) =>
+    SurveyQuestion(
+      id: id,
+      prompt: prompt,
+      questionType: 'short_text',
+      isRequired: true,
+      position: position,
+      options: const [],
+    );
 
 User _testUser() => User.fromJson({
   'id': 'test-user',
@@ -707,6 +796,9 @@ class _InMemorySurveyRepository implements SurveyRepository {
   bool? savedRequired;
   List<String> savedOptions = const [];
   final List<SurveyQuestion> questions = [];
+  int reorderCalls = 0;
+  int deleteCalls = 0;
+  int updateCalls = 0;
 
   @override
   Future<String> createDraft({
@@ -755,6 +847,77 @@ class _InMemorySurveyRepository implements SurveyRepository {
             .toList(),
       ),
     );
+  }
+
+  @override
+  Future<void> updateQuestion({
+    required String questionId,
+    required String prompt,
+    required String questionType,
+    required bool isRequired,
+    required List<String> options,
+  }) async {
+    updateCalls++;
+    final index = questions.indexWhere((question) => question.id == questionId);
+    if (index < 0) return;
+    final old = questions[index];
+    questions[index] = SurveyQuestion(
+      id: old.id,
+      prompt: prompt,
+      questionType: questionType,
+      isRequired: isRequired,
+      position: old.position,
+      options: options.indexed
+          .map(
+            (item) => SurveyQuestionOption(
+              id: 'updated-option-${item.$1 + 1}',
+              label: item.$2,
+              position: item.$1 + 1,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  @override
+  Future<void> deleteQuestion(String questionId) async {
+    deleteCalls++;
+    questions.removeWhere((question) => question.id == questionId);
+    for (var index = 0; index < questions.length; index++) {
+      final question = questions[index];
+      questions[index] = SurveyQuestion(
+        id: question.id,
+        prompt: question.prompt,
+        questionType: question.questionType,
+        isRequired: question.isRequired,
+        position: index + 1,
+        options: question.options,
+      );
+    }
+  }
+
+  @override
+  Future<void> reorderQuestions(
+    String surveyId,
+    List<String> questionIds,
+  ) async {
+    reorderCalls++;
+    final byId = {for (final question in questions) question.id: question};
+    questions
+      ..clear()
+      ..addAll(
+        questionIds.indexed.map((item) {
+          final question = byId[item.$2]!;
+          return SurveyQuestion(
+            id: question.id,
+            prompt: question.prompt,
+            questionType: question.questionType,
+            isRequired: question.isRequired,
+            position: item.$1 + 1,
+            options: question.options,
+          );
+        }),
+      );
   }
 }
 
