@@ -6,9 +6,14 @@ import '../../../shared/widgets/app_responsive_content.dart';
 import '../../../shared/widgets/app_surface_card.dart';
 
 class SurveyCompletionPage extends StatelessWidget {
-  const SurveyCompletionPage({required this.surveyId, super.key});
+  const SurveyCompletionPage({
+    required this.surveyId,
+    this.pendingSync = false,
+    super.key,
+  });
 
   final String surveyId;
+  final bool pendingSync;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -21,18 +26,24 @@ class SurveyCompletionPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                Icons.check_circle_outline,
+                pendingSync
+                    ? Icons.cloud_upload_outlined
+                    : Icons.check_circle_outline,
                 size: 52,
                 color: Theme.of(context).colorScheme.primary,
               ),
               const SizedBox(height: AppTokens.spaceMd),
               Text(
-                'Thank you for sharing your perspective.',
+                pendingSync
+                    ? 'Your response is saved on this device.'
+                    : 'Thank you for sharing your perspective.',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: AppTokens.spaceSm),
-              const Text(
-                'Your response has been submitted and added to your history.',
+              Text(
+                pendingSync
+                    ? 'It will sync automatically when your connection returns.'
+                    : 'Your response has been submitted and added to your history.',
               ),
               const SizedBox(height: AppTokens.spaceLg),
               Wrap(

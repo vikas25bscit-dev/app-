@@ -108,7 +108,7 @@ class _TakeSurveyForm extends ConsumerStatefulWidget {
 }
 
 class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
-  late final Future<(List<SurveyResponseAnswer>, bool)> _initialResponse;
+  late final Future<(List<SurveyResponseAnswer>, bool, bool)> _initialResponse;
   final Map<String, SurveyResponseAnswer> _answers = {};
   final Map<String, TextEditingController> _controllers = {};
   Future<void> _saveQueue = Future.value();
@@ -123,11 +123,13 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
     _initialResponse = _loadInitialResponse();
   }
 
-  Future<(List<SurveyResponseAnswer>, bool)> _loadInitialResponse() async {
+  Future<(List<SurveyResponseAnswer>, bool, bool)>
+  _loadInitialResponse() async {
     final repository = ref.read(surveyRepositoryProvider)!;
     final answers = await repository.loadResponseAnswers(widget.responseId);
     final submitted = await repository.hasSubmittedResponse(widget.responseId);
-    return (answers, submitted);
+    final pending = await repository.responsePendingSync(widget.responseId);
+    return (answers, submitted, pending);
   }
 
   @override
@@ -141,7 +143,7 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
   @override
   Widget build(
     BuildContext context,
-  ) => FutureBuilder<(List<SurveyResponseAnswer>, bool)>(
+  ) => FutureBuilder<(List<SurveyResponseAnswer>, bool, bool)>(
     future: _initialResponse,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -153,11 +155,15 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      if (snapshot.data!.$2) {
+      if (snapshot.data!.$2 || snapshot.data!.$3) {
         if (!_redirectingToCompletion) {
           _redirectingToCompletion = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) context.go('/surveys/${widget.surveyId}/complete');
+            if (mounted) {
+              context.go(
+                '/surveys/${widget.surveyId}/complete?pending=${snapshot.data!.$3}',
+              );
+            }
           });
         }
         return const Center(child: CircularProgressIndicator());
@@ -424,7 +430,7 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
     setState(() => _submitting = true);
     try {
       await _saveQueue;
-      await ref
+      final synced = await ref
           .read(surveyRepositoryProvider)!
           .submitResponse(widget.responseId);
       if (mounted) {
@@ -433,7 +439,7 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
           _submitting = false;
         });
         ref.invalidate(availableSurveysProvider);
-        context.go('/surveys/${widget.surveyId}/complete');
+        context.go('/surveys/${widget.surveyId}/complete?pending=${!synced}');
       }
     } catch (_) {
       if (mounted) {

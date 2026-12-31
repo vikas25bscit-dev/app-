@@ -114,8 +114,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/surveys/:surveyId/complete',
-        builder: (context, state) =>
-            SurveyCompletionPage(surveyId: state.pathParameters['surveyId']!),
+        builder: (context, state) => SurveyCompletionPage(
+          surveyId: state.pathParameters['surveyId']!,
+          pendingSync: state.uri.queryParameters['pending'] == 'true',
+        ),
       ),
       GoRoute(
         path: '/reset-password',

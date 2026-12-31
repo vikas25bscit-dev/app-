@@ -35,6 +35,8 @@ import 'package:surveyra/features/surveys/presentation/take_survey_page.dart';
 import 'package:surveyra/features/surveys/presentation/survey_completion_page.dart';
 import 'package:surveyra/features/surveys/presentation/admin_results_page.dart';
 import 'package:surveyra/features/surveys/domain/survey_result_summary.dart';
+import 'package:surveyra/features/surveys/domain/offline_response_draft.dart';
+import 'package:surveyra/features/surveys/data/offline_survey_store.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -1172,6 +1174,69 @@ void main() {
     expect(find.text('Administrator access required'), findsOneWidget);
     expect(repository.resultLoadCalls, 0);
   });
+
+  test(
+    'offline store keeps cached surveys, questions, and pending answers',
+    () async {
+      final preferences = _MemoryOfflinePreferences();
+      final store = OfflineSurveyStore(preferences);
+      const survey = SurveyDetails(
+        id: 'offline-survey',
+        createdBy: 'member-1',
+        title: 'Cached neighborhood survey',
+        description: 'Cached for offline participation.',
+        category: 'Community',
+        status: 'published',
+        deadline: null,
+        publishedAt: null,
+      );
+      const question = SurveyQuestion(
+        id: 'offline-question',
+        prompt: 'What should improve?',
+        questionType: 'short_text',
+        isRequired: true,
+        position: 1,
+        options: [],
+      );
+      await store.cacheSurveys('member-1', const [survey]);
+      await store.cacheQuestions('member-1', survey.id, const [question]);
+      const queued = OfflineResponseDraft(
+        surveyId: 'offline-survey',
+        localResponseId: 'stable-local-response-id',
+        remoteResponseId: null,
+        answers: {
+          'offline-question': SurveyResponseAnswer(
+            questionId: 'offline-question',
+            text: 'More trees',
+            optionIds: {},
+          ),
+        },
+        pendingSync: true,
+        submitPending: true,
+        submitted: true,
+      );
+      await store.saveResponse(queued, 'member-1');
+
+      final restoredStore = OfflineSurveyStore(preferences);
+      expect(
+        (await restoredStore.readSurveys('member-1')).single.title,
+        'Cached neighborhood survey',
+      );
+      expect(
+        (await restoredStore.readQuestions(
+          'member-1',
+          survey.id,
+        )).single.prompt,
+        'What should improve?',
+      );
+      final restored = (await restoredStore.pendingResponses('member-1'))
+          .single;
+      expect(restored.localResponseId, 'stable-local-response-id');
+      expect(restored.submitPending, isTrue);
+      expect(restored.answers['offline-question']?.text, 'More trees');
+      expect(await restoredStore.pendingResponses('another-member'), isEmpty);
+    },
+  );
 }
 
 const _adminSummary = DashboardSummary(
@@ -1330,16 +1395,23 @@ class _InMemorySurveyRepository implements SurveyRepository {
   }
 
   @override
-  Future<void> submitResponse(String responseId) async {
+  Future<bool> submitResponse(String responseId) async {
     if (!submittedResponseIds.add(responseId)) {
       throw StateError('This survey response was already submitted.');
     }
     submittedResponses++;
+    return true;
   }
 
   @override
   Future<bool> hasSubmittedResponse(String responseId) async =>
       submittedResponseIds.contains(responseId);
+
+  @override
+  Future<bool> responsePendingSync(String responseId) async => false;
+
+  @override
+  Future<void> syncPendingChanges() async {}
 
   @override
   Future<List<SurveyHistoryItem>> loadResponseHistory() async => historyItems;
@@ -1548,6 +1620,18 @@ class _InMemorySurveyRepository implements SurveyRepository {
           );
         }),
       );
+  }
+}
+
+class _MemoryOfflinePreferences implements OfflinePreferences {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> getString(String key) async => values[key];
+
+  @override
+  Future<void> setString(String key, String value) async {
+    values[key] = value;
   }
 }
 

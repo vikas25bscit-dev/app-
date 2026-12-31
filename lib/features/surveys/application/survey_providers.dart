@@ -1,16 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../features/authentication/application/auth_providers.dart';
 import '../../history/domain/survey_history_item.dart';
 import '../data/survey_repository.dart';
+import '../data/offline_survey_store.dart';
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 import '../domain/survey_response_answer.dart';
 import '../domain/survey_result_summary.dart';
 
+final offlineSurveyStoreProvider = Provider<OfflineSurveyStore>((ref) {
+  return OfflineSurveyStore(
+    SharedPreferencesOfflinePreferences(SharedPreferencesAsync()),
+  );
+});
+
 final surveyRepositoryProvider = Provider<SurveyRepository?>((ref) {
   final client = ref.watch(supabaseClientProvider);
-  return client == null ? null : SupabaseSurveyRepository(client);
+  return client == null
+      ? null
+      : SupabaseSurveyRepository(client, ref.watch(offlineSurveyStoreProvider));
 });
 
 final surveyListProvider = FutureProvider.autoDispose<List<SurveyDetails>>((
