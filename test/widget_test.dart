@@ -61,6 +61,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your responses'), findsOneWidget);
 
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Supabase is not configured yet'), findsOneWidget);
+
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Appearance settings'));
@@ -68,6 +72,51 @@ void main() {
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(themeRepository.savedMode, ThemeMode.dark);
+  });
+
+  testWidgets('bottom navigation reaches all four destinations', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          onboardingRepositoryProvider.overrideWithValue(
+            _InMemoryOnboardingRepository(completed: true),
+          ),
+          themeModeRepositoryProvider.overrideWithValue(
+            _InMemoryThemeModeRepository(),
+          ),
+          supabaseAuthRepositoryProvider.overrideWithValue(
+            _InMemoryAuthRepository(),
+          ),
+        ],
+        child: const SurveyraApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
+
+    await tester.tap(find.text('Surveys').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Community surveys'), findsOneWidget);
+
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Your responses'), findsOneWidget);
+
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    final emailField = find.byType(TextFormField).first;
+    await tester.enterText(emailField, 'neighbor@example.org');
+
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    expect(find.text('neighbor@example.org'), findsOneWidget);
   });
 
   testWidgets('skip completes onboarding and persists first-launch state', (

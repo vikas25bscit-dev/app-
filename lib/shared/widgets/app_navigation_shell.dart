@@ -80,6 +80,11 @@ class AppNavigationShell extends StatelessWidget {
       selectedIcon: Icon(Icons.history),
       label: 'History',
     ),
+    NavigationDestination(
+      icon: Icon(Icons.person_outline),
+      selectedIcon: Icon(Icons.person),
+      label: 'Profile',
+    ),
   ];
 
   static const _railDestinations = [
@@ -97,6 +102,11 @@ class AppNavigationShell extends StatelessWidget {
       icon: Icon(Icons.history_outlined),
       selectedIcon: Icon(Icons.history),
       label: Text('History'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(Icons.person_outline),
+      selectedIcon: Icon(Icons.person),
+      label: Text('Profile'),
     ),
   ];
 }

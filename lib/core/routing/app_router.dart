@@ -45,6 +45,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (context, state) => const AuthPage(),
+              ),
+            ],
+          ),
         ],
       ),
       GoRoute(
