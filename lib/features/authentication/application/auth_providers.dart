@@ -20,3 +20,11 @@ final authUserProvider = StreamProvider<User?>((ref) {
   if (repository == null) return Stream.value(null);
   return repository.userChanges;
 });
+
+final profileNameProvider = FutureProvider.autoDispose.family<String?, String>((
+  ref,
+  userId,
+) {
+  final repository = ref.watch(supabaseAuthRepositoryProvider);
+  return repository?.loadProfileName(userId) ?? Future.value(null);
+});

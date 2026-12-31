@@ -15,6 +15,8 @@ abstract interface class AuthRepository {
     required String redirectTo,
   });
   Future<void> updatePassword(String password);
+  Future<String?> loadProfileName(String userId);
+  Future<void> updateProfileName(String fullName);
   Future<void> signOut();
 }
 
@@ -72,6 +74,28 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<void> updatePassword(String password) async {
     await _client.auth.updateUser(UserAttributes(password: password));
+  }
+
+  @override
+  Future<String?> loadProfileName(String userId) async {
+    final row = await _client
+        .from('profiles')
+        .select('full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    return row?['full_name'] as String?;
+  }
+
+  @override
+  Future<void> updateProfileName(String fullName) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Sign in to update your profile.');
+    }
+    await _client
+        .from('profiles')
+        .update({'full_name': fullName.trim()})
+        .eq('id', user.id);
   }
 
   @override

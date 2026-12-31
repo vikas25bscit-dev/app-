@@ -14,6 +14,7 @@ import 'package:surveyra/features/authentication/presentation/reset_password_pag
 import 'package:surveyra/features/dashboard/application/dashboard_providers.dart';
 import 'package:surveyra/features/dashboard/domain/dashboard_summary.dart';
 import 'package:surveyra/features/home/presentation/home_page.dart';
+import 'package:surveyra/features/settings/presentation/settings_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -399,11 +400,84 @@ void main() {
     expect(find.text('Administrator access required'), findsOneWidget);
     expect(find.text('All surveys'), findsNothing);
   });
+
+  testWidgets('profile name can be edited and saved with validation feedback', (
+    tester,
+  ) async {
+    final repository = _InMemoryAuthRepository(
+      user: _testUser(),
+      profileName: 'Mira Chen',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseAuthRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: AuthPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mira Chen'), findsOneWidget);
+
+    final nameField = find.byType(TextFormField).first;
+    await tester.enterText(nameField, 'Mira Park');
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(repository.profileName, 'Mira Park');
+    expect(find.text('Profile details saved.'), findsOneWidget);
+
+    await tester.enterText(nameField, 'A');
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter your name (at least 2 characters).'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'settings saves theme, signs out, and shows account empty state',
+    (tester) async {
+      final authRepository = _InMemoryAuthRepository(user: _testUser());
+      final themeRepository = _InMemoryThemeModeRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            supabaseAuthRepositoryProvider.overrideWithValue(authRepository),
+            themeModeRepositoryProvider.overrideWithValue(themeRepository),
+          ],
+          child: const MaterialApp(home: SettingsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Signed in as'), findsOneWidget);
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(themeRepository.savedMode, ThemeMode.dark);
+      expect(find.text('Appearance preference saved.'), findsOneWidget);
+
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(authRepository.didSignOut, isTrue);
+      expect(find.text('No account is signed in.'), findsOneWidget);
+      expect(find.text('Signed out successfully.'), findsOneWidget);
+    },
+  );
 }
 
+User _testUser() => User.fromJson({
+  'id': 'test-user',
+  'app_metadata': <String, dynamic>{},
+  'user_metadata': <String, dynamic>{},
+  'aud': 'authenticated',
+  'created_at': '2026-01-01T00:00:00.000Z',
+  'email': 'neighbor@example.org',
+})!;
+
 class _InMemoryAuthRepository implements AuthRepository {
-  _InMemoryAuthRepository({this.user});
+  _InMemoryAuthRepository({this.user, this.profileName});
   User? user;
+  String? profileName;
   final _changes = StreamController<User?>.broadcast();
   String? resetEmail;
   String? resetRedirect;
@@ -442,6 +516,14 @@ class _InMemoryAuthRepository implements AuthRepository {
   @override
   Future<void> updatePassword(String password) async {
     updatedPassword = password;
+  }
+
+  @override
+  Future<String?> loadProfileName(String userId) async => profileName;
+
+  @override
+  Future<void> updateProfileName(String fullName) async {
+    profileName = fullName.trim();
   }
 
   @override

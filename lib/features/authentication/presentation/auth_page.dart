@@ -26,11 +26,16 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _profileNameController = TextEditingController();
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   String? _errorMessage;
   String? _statusMessage;
+  String? _loadedProfileUserId;
+  bool _isSavingProfile = false;
+  String? _profileMessage;
+  bool _profileMessageIsError = false;
 
   @override
   void dispose() {
@@ -38,6 +43,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _profileNameController.dispose();
     super.dispose();
   }
 
@@ -48,7 +54,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
     final authState = ref.watch(authUserProvider);
     final user = authState.value ?? repository.currentUser;
-    if (user != null) return _buildSignedInPage(user, repository);
+    if (user != null) {
+      final profileName = ref.watch(profileNameProvider(user.id));
+      if (profileName case AsyncData(:final value)
+          when _loadedProfileUserId != user.id) {
+        _profileNameController.text = value ?? '';
+        _loadedProfileUserId = user.id;
+      }
+      return _buildSignedInPage(user, repository, profileName);
+    }
 
     return _buildAuthForm();
   }
@@ -207,7 +221,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     );
   }
 
-  Widget _buildSignedInPage(User user, AuthRepository repository) {
+  Widget _buildSignedInPage(
+    User user,
+    AuthRepository repository,
+    AsyncValue<String?> profileName,
+  ) {
     return Scaffold(
       appBar: AppBar(title: const Text('Your account')),
       body: ListView(
@@ -225,6 +243,80 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                   ),
                   const SizedBox(height: AppTokens.spaceXs),
                   Text(user.email ?? 'Email not provided'),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  Text(
+                    'Profile details',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppTokens.spaceSm),
+                  profileName.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: AppTokens.spaceMd,
+                      ),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (error, stack) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Could not load your profile details.'),
+                        TextButton.icon(
+                          onPressed: () =>
+                              ref.invalidate(profileNameProvider(user.id)),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+                    data: (name) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (name == null || name.trim().isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppTokens.spaceSm,
+                            ),
+                            child: Text(
+                              'Your profile name is not set yet.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        TextFormField(
+                          key: ValueKey('profile-name-${user.id}'),
+                          controller: _profileNameController,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Full name',
+                            prefixIcon: Icon(Icons.person_outline),
+                          ),
+                          validator: AuthFormValidators.fullName,
+                        ),
+                        const SizedBox(height: AppTokens.spaceSm),
+                        FilledButton.tonal(
+                          onPressed: _isSavingProfile
+                              ? null
+                              : () => _saveProfileName(repository, user.id),
+                          child: _isSavingProfile
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Save profile'),
+                        ),
+                        if (_profileMessage != null) ...[
+                          const SizedBox(height: AppTokens.spaceSm),
+                          _FeedbackPanel(
+                            message: _profileMessage!,
+                            isError: _profileMessageIsError,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: AppTokens.spaceLg),
                   OutlinedButton.icon(
                     onPressed: _isSubmitting
@@ -297,6 +389,41 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _saveProfileName(
+    AuthRepository repository,
+    String userId,
+  ) async {
+    final nameError = AuthFormValidators.fullName(_profileNameController.text);
+    if (nameError != null) {
+      setState(() {
+        _profileMessage = nameError;
+        _profileMessageIsError = true;
+      });
+      return;
+    }
+    setState(() {
+      _isSavingProfile = true;
+      _profileMessage = null;
+      _profileMessageIsError = false;
+    });
+    try {
+      await repository.updateProfileName(_profileNameController.text);
+      if (!mounted) return;
+      _loadedProfileUserId = userId;
+      ref.invalidate(profileNameProvider(userId));
+      setState(() => _profileMessage = 'Profile details saved.');
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _profileMessage = AuthFormValidators.errorMessage(error);
+          _profileMessageIsError = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingProfile = false);
     }
   }
 
