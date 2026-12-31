@@ -5,6 +5,7 @@ import 'package:surveyra/app/surveyra_app.dart';
 import 'package:surveyra/core/theme/theme_mode_provider.dart';
 import 'package:surveyra/core/theme/theme_mode_repository.dart';
 import 'package:surveyra/features/authentication/application/auth_providers.dart';
+import 'package:surveyra/features/authentication/domain/auth_form_validators.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
 
@@ -156,6 +157,14 @@ void main() {
 
     expect(repository.savedMode, ThemeMode.light);
     expect(container.read(themeModeProvider).value, ThemeMode.light);
+  });
+
+  test('login form validates email and requires a password', () {
+    expect(AuthFormValidators.email(''), isNotNull);
+    expect(AuthFormValidators.email('not-an-email'), isNotNull);
+    expect(AuthFormValidators.email('neighbor@example.org'), isNull);
+    expect(AuthFormValidators.password(''), isNotNull);
+    expect(AuthFormValidators.password('correct-horse'), isNull);
   });
 }
 

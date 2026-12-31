@@ -31,7 +31,12 @@ steps.
 `env/supabase.local.json` is ignored by Git. Flutter embeds build-time defines in
 the app, so use only the Supabase publishable key in this client. Never use a
 secret or `service_role` key here. Keep database access protected by Row Level
-Security policies.
+Security policies. `Supabase.initialize` runs before the app starts; Supabase
+Flutter persists and restores the signed-in session by default.
+
+The account page validates email and password input, shows authentication errors
+inline, and supports password visibility and autofill. Session state is read as
+soon as the restored Supabase client is available.
 
 ## Run
 

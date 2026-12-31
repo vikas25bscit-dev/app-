@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,6 +11,7 @@ import '../../../shared/widgets/app_responsive_content.dart';
 import '../../../shared/widgets/app_surface_card.dart';
 import '../application/auth_providers.dart';
 import '../data/supabase_auth_repository.dart';
+import '../domain/auth_form_validators.dart';
 
 class AuthPage extends ConsumerStatefulWidget {
   const AuthPage({super.key});
@@ -25,6 +27,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
+  String? _errorMessage;
+  String? _statusMessage;
 
   @override
   void dispose() {
@@ -39,7 +43,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     if (repository == null) return const _SupabaseSetupGuide();
 
     final authState = ref.watch(authUserProvider);
-    final user = authState.value;
+    final user = authState.value ?? repository.currentUser;
     if (user != null) return _buildSignedInPage(user, repository);
 
     return _buildAuthForm();
@@ -80,13 +84,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               labelText: 'Email',
                               prefixIcon: Icon(Icons.mail_outline),
                             ),
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty || !email.contains('@')) {
-                                return 'Enter a valid email address.';
-                              }
-                              return null;
-                            },
+                            validator: AuthFormValidators.email,
+                            onChanged: (_) => _clearFeedback(),
                           ),
                           const SizedBox(height: AppTokens.spaceMd),
                           TextFormField(
@@ -114,10 +113,17 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 ),
                               ),
                             ),
-                            validator: (value) => (value ?? '').isEmpty
-                                ? 'Enter your password.'
-                                : null,
+                            validator: AuthFormValidators.password,
+                            onChanged: (_) => _clearFeedback(),
                           ),
+                          if (_errorMessage != null ||
+                              _statusMessage != null) ...[
+                            const SizedBox(height: AppTokens.spaceMd),
+                            _FeedbackPanel(
+                              message: _errorMessage ?? _statusMessage!,
+                              isError: _errorMessage != null,
+                            ),
+                          ],
                           const SizedBox(height: AppTokens.spaceLg),
                           FilledButton(
                             onPressed: _isSubmitting ? null : _submit,
@@ -195,7 +201,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     final repository = ref.read(supabaseAuthRepositoryProvider);
     if (repository == null) return;
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+      _statusMessage = null;
+    });
     try {
       if (_isSignUp) {
         final response = await repository.signUp(
@@ -203,7 +213,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           password: _passwordController.text,
         );
         if (response.session == null) {
-          _showMessage('Check your email to confirm your new account.');
+          setState(() {
+            _statusMessage = 'Check your email to confirm your new account.';
+          });
           return;
         }
       } else {
@@ -212,12 +224,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           password: _passwordController.text,
         );
       }
+      TextInput.finishAutofillContext(shouldSave: true);
       if (mounted) context.go('/');
     } catch (error) {
-      final message = error is AuthException
-          ? error.message
-          : 'Could not complete authentication. Please try again.';
-      _showMessage(message);
+      if (mounted) {
+        setState(() => _errorMessage = AuthFormValidators.errorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -228,16 +240,59 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     try {
       await repository.signOut();
     } catch (_) {
-      _showMessage('Could not sign out. Please try again.');
+      if (mounted) {
+        setState(() => _errorMessage = 'Could not sign out. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  void _clearFeedback() {
+    if (_errorMessage == null && _statusMessage == null) return;
+    setState(() {
+      _errorMessage = null;
+      _statusMessage = null;
+    });
+  }
+}
+
+class _FeedbackPanel extends StatelessWidget {
+  const _FeedbackPanel({required this.message, required this.isError});
+
+  final String message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final background = isError
+        ? colors.errorContainer
+        : colors.primaryContainer;
+    final foreground = isError
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
+
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.spaceMd),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isError ? Icons.error_outline : Icons.info_outline,
+            color: foreground,
+          ),
+          const SizedBox(width: AppTokens.spaceSm),
+          Expanded(
+            child: Text(message, style: TextStyle(color: foreground)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

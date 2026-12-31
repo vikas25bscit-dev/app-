@@ -13,5 +13,5 @@ final supabaseAuthRepositoryProvider = Provider<SupabaseAuthRepository?>((ref) {
 final authUserProvider = StreamProvider<User?>((ref) {
   final repository = ref.watch(supabaseAuthRepositoryProvider);
   if (repository == null) return Stream.value(null);
-  return repository.authStateChanges.map((state) => state.session?.user);
+  return repository.userChanges;
 });
