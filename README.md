@@ -25,8 +25,9 @@ steps.
 
 1. Create a Supabase project and enable Email under **Authentication → Sign In / Providers**.
 2. Copy the **Project URL** and **publishable key** from the project dashboard.
-3. Copy `env/supabase.example.json` to `env/supabase.local.json` and fill in those two values.
-4. Run with `flutter run --dart-define-from-file=env/supabase.local.json`.
+3. Run `supabase/migrations/20261231000100_member_profiles_and_roles.sql` in the Supabase SQL Editor.
+4. Copy `env/supabase.example.json` to `env/supabase.local.json` and fill in those two values.
+5. Run with `flutter run --dart-define-from-file=env/supabase.local.json`.
 
 `env/supabase.local.json` is ignored by Git. Flutter embeds build-time defines in
 the app, so use only the Supabase publishable key in this client. Never use a
@@ -37,6 +38,11 @@ Flutter persists and restores the signed-in session by default.
 The account page validates email and password input, shows authentication errors
 inline, and supports password visibility and autofill. Session state is read as
 soon as the restored Supabase client is available.
+
+Registration asks for a name, email, password, and confirmation. The database
+trigger creates each profile and assigns `community_member`; the client never
+sends a role. The private role table has no client privileges, so Admin roles
+must be assigned through a trusted database operation.
 
 ## Run
 

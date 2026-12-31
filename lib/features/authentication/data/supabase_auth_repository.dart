@@ -29,10 +29,16 @@ class SupabaseAuthRepository {
   }
 
   Future<AuthResponse> signUp({
+    required String fullName,
     required String email,
     required String password,
   }) {
-    return _client.auth.signUp(email: email.trim(), password: password);
+    // Only the name is user supplied. The database trigger assigns the role.
+    return _client.auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: {'full_name': fullName.trim()},
+    );
   }
 
   Future<void> signOut() => _client.auth.signOut();

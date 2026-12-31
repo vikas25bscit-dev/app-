@@ -166,6 +166,23 @@ void main() {
     expect(AuthFormValidators.password(''), isNotNull);
     expect(AuthFormValidators.password('correct-horse'), isNull);
   });
+
+  test('registration validates name, password strength, and confirmation', () {
+    expect(AuthFormValidators.fullName(' '), isNotNull);
+    expect(AuthFormValidators.fullName('A'), isNotNull);
+    expect(AuthFormValidators.fullName('Mira Chen'), isNull);
+    expect(AuthFormValidators.registrationPassword('short'), isNotNull);
+    expect(AuthFormValidators.registrationPassword('neighborhood8'), isNull);
+    expect(AuthFormValidators.confirmPassword('', 'neighborhood8'), isNotNull);
+    expect(
+      AuthFormValidators.confirmPassword('different8', 'neighborhood8'),
+      'Passwords do not match.',
+    );
+    expect(
+      AuthFormValidators.confirmPassword('neighborhood8', 'neighborhood8'),
+      isNull,
+    );
+  });
 }
 
 class _InMemoryThemeModeRepository implements ThemeModeRepository {

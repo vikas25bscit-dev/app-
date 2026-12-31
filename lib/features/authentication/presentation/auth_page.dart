@@ -22,8 +22,10 @@ class AuthPage extends ConsumerStatefulWidget {
 
 class _AuthPageState extends ConsumerState<AuthPage> {
   final _formKey = GlobalKey<FormState>();
+  final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
@@ -32,8 +34,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
   @override
   void dispose() {
+    _fullNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -75,6 +79,21 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 : 'Sign in to continue to Surveyra.',
                           ),
                           const SizedBox(height: AppTokens.spaceLg),
+                          if (isSignUp) ...[
+                            TextFormField(
+                              controller: _fullNameController,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              decoration: const InputDecoration(
+                                labelText: 'Full name',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                              validator: AuthFormValidators.fullName,
+                              onChanged: (_) => _clearFeedback(),
+                            ),
+                            const SizedBox(height: AppTokens.spaceMd),
+                          ],
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
@@ -113,9 +132,31 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 ),
                               ),
                             ),
-                            validator: AuthFormValidators.password,
+                            validator: isSignUp
+                                ? AuthFormValidators.registrationPassword
+                                : AuthFormValidators.password,
                             onChanged: (_) => _clearFeedback(),
                           ),
+                          if (isSignUp) ...[
+                            const SizedBox(height: AppTokens.spaceMd),
+                            TextFormField(
+                              controller: _confirmPasswordController,
+                              obscureText: _obscurePassword,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.newPassword],
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: const InputDecoration(
+                                labelText: 'Confirm password',
+                                prefixIcon: Icon(Icons.lock_outline),
+                              ),
+                              validator: (value) =>
+                                  AuthFormValidators.confirmPassword(
+                                    value,
+                                    _passwordController.text,
+                                  ),
+                              onChanged: (_) => _clearFeedback(),
+                            ),
+                          ],
                           if (_errorMessage != null ||
                               _statusMessage != null) ...[
                             const SizedBox(height: AppTokens.spaceMd),
@@ -139,9 +180,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                           ),
                           const SizedBox(height: AppTokens.spaceSm),
                           TextButton(
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => setState(() => _isSignUp = !_isSignUp),
+                            onPressed: _isSubmitting ? null : _toggleAuthMode,
                             child: Text(
                               isSignUp
                                   ? 'Already have an account? Sign in'
@@ -209,10 +248,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     try {
       if (_isSignUp) {
         final response = await repository.signUp(
+          fullName: _fullNameController.text,
           email: _emailController.text,
           password: _passwordController.text,
         );
         if (response.session == null) {
+          if (!mounted) return;
           setState(() {
             _statusMessage = 'Check your email to confirm your new account.';
           });
@@ -246,6 +287,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  void _toggleAuthMode() {
+    _formKey.currentState?.reset();
+    setState(() {
+      _isSignUp = !_isSignUp;
+      _errorMessage = null;
+      _statusMessage = null;
+    });
   }
 
   void _clearFeedback() {
