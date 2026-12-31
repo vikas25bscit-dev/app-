@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/history/presentation/history_page.dart';
 import '../../features/home/presentation/home_page.dart';
+import '../../features/authentication/presentation/auth_page.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/onboarding/presentation/splash_page.dart';
 import '../../features/surveys/presentation/surveys_page.dart';
@@ -49,6 +50,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         builder: (context, state) => const SettingsPage(),
       ),
+      GoRoute(path: '/account', builder: (context, state) => const AuthPage()),
     ],
   );
 

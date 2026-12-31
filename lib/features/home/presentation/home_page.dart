@@ -16,6 +16,11 @@ class HomePage extends StatelessWidget {
         title: const Text('Surveyra'),
         actions: [
           IconButton(
+            onPressed: () => context.push('/account'),
+            tooltip: 'Account',
+            icon: const Icon(Icons.person_outline),
+          ),
+          IconButton(
             onPressed: () => context.push('/settings'),
             tooltip: 'Appearance settings',
             icon: const Icon(Icons.tune),

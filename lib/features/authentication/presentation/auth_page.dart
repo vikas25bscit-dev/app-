@@ -1,0 +1,284 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/config/supabase_config.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/widgets/app_page_header.dart';
+import '../../../shared/widgets/app_responsive_content.dart';
+import '../../../shared/widgets/app_surface_card.dart';
+import '../application/auth_providers.dart';
+import '../data/supabase_auth_repository.dart';
+
+class AuthPage extends ConsumerStatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  ConsumerState<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends ConsumerState<AuthPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isSignUp = false;
+  bool _obscurePassword = true;
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = ref.watch(supabaseAuthRepositoryProvider);
+    if (repository == null) return const _SupabaseSetupGuide();
+
+    final authState = ref.watch(authUserProvider);
+    final user = authState.value;
+    if (user != null) return _buildSignedInPage(user, repository);
+
+    return _buildAuthForm();
+  }
+
+  Widget _buildAuthForm() {
+    final isSignUp = _isSignUp;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Your account')),
+      body: ListView(
+        children: [
+          AppResponsiveContent(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: AppSurfaceCard(
+                  child: Form(
+                    key: _formKey,
+                    child: AutofillGroup(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppPageHeader(
+                            title: isSignUp
+                                ? 'Create your account'
+                                : 'Welcome back',
+                            description: isSignUp
+                                ? 'Join your neighborhood conversation.'
+                                : 'Sign in to continue to Surveyra.',
+                          ),
+                          const SizedBox(height: AppTokens.spaceLg),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            decoration: const InputDecoration(
+                              labelText: 'Email',
+                              prefixIcon: Icon(Icons.mail_outline),
+                            ),
+                            validator: (value) {
+                              final email = value?.trim() ?? '';
+                              if (email.isEmpty || !email.contains('@')) {
+                                return 'Enter a valid email address.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppTokens.spaceMd),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: isSignUp
+                                ? const [AutofillHints.newPassword]
+                                : const [AutofillHints.password],
+                            onFieldSubmitted: (_) => _submit(),
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                tooltip: _obscurePassword
+                                    ? 'Show password'
+                                    : 'Hide password',
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                              ),
+                            ),
+                            validator: (value) => (value ?? '').isEmpty
+                                ? 'Enter your password.'
+                                : null,
+                          ),
+                          const SizedBox(height: AppTokens.spaceLg),
+                          FilledButton(
+                            onPressed: _isSubmitting ? null : _submit,
+                            child: _isSubmitting
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(isSignUp ? 'Create account' : 'Sign in'),
+                          ),
+                          const SizedBox(height: AppTokens.spaceSm),
+                          TextButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => setState(() => _isSignUp = !_isSignUp),
+                            child: Text(
+                              isSignUp
+                                  ? 'Already have an account? Sign in'
+                                  : 'New to Surveyra? Create an account',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSignedInPage(User user, SupabaseAuthRepository repository) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Your account')),
+      body: ListView(
+        children: [
+          AppResponsiveContent(
+            child: AppSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.account_circle_outlined, size: 44),
+                  const SizedBox(height: AppTokens.spaceMd),
+                  Text(
+                    'Signed in',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppTokens.spaceXs),
+                  Text(user.email ?? 'Email not provided'),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  OutlinedButton.icon(
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _signOut(repository),
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final repository = ref.read(supabaseAuthRepositoryProvider);
+    if (repository == null) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      if (_isSignUp) {
+        final response = await repository.signUp(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+        if (response.session == null) {
+          _showMessage('Check your email to confirm your new account.');
+          return;
+        }
+      } else {
+        await repository.signIn(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+      }
+      if (mounted) context.go('/');
+    } catch (error) {
+      final message = error is AuthException
+          ? error.message
+          : 'Could not complete authentication. Please try again.';
+      _showMessage(message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _signOut(SupabaseAuthRepository repository) async {
+    setState(() => _isSubmitting = true);
+    try {
+      await repository.signOut();
+    } catch (_) {
+      _showMessage('Could not sign out. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _SupabaseSetupGuide extends StatelessWidget {
+  const _SupabaseSetupGuide();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Connect Supabase')),
+      body: ListView(
+        children: [
+          AppResponsiveContent(
+            child: AppSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.cloud_outlined, size: 40, color: colors.primary),
+                  const SizedBox(height: AppTokens.spaceMd),
+                  Text(
+                    'Supabase is not configured yet',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppTokens.spaceSm),
+                  Text(SupabaseConfig.configurationMessage),
+                  const SizedBox(height: AppTokens.spaceMd),
+                  const SelectableText(
+                    'flutter run --dart-define-from-file=env/supabase.local.json',
+                  ),
+                  const SizedBox(height: AppTokens.spaceMd),
+                  Text(
+                    'Use the project URL and publishable key only. Never put a secret or service_role key in a Flutter app.',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

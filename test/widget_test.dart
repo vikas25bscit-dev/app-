@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:surveyra/app/surveyra_app.dart';
 import 'package:surveyra/core/theme/theme_mode_provider.dart';
 import 'package:surveyra/core/theme/theme_mode_repository.dart';
+import 'package:surveyra/features/authentication/application/auth_providers.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
 
@@ -111,6 +112,33 @@ void main() {
     expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('account route guides setup when Supabase is not configured', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          onboardingRepositoryProvider.overrideWithValue(
+            _InMemoryOnboardingRepository(completed: true),
+          ),
+          themeModeRepositoryProvider.overrideWithValue(
+            _InMemoryThemeModeRepository(),
+          ),
+          supabaseClientProvider.overrideWithValue(null),
+        ],
+        child: const SurveyraApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Supabase is not configured yet'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_PUBLISHABLE_KEY'), findsOneWidget);
   });
 
   test('theme mode is restored and saved through its repository', () async {
