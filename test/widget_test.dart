@@ -11,6 +11,9 @@ import 'package:surveyra/features/authentication/domain/auth_form_validators.dar
 import 'package:surveyra/features/authentication/data/supabase_auth_repository.dart';
 import 'package:surveyra/features/authentication/presentation/auth_page.dart';
 import 'package:surveyra/features/authentication/presentation/reset_password_page.dart';
+import 'package:surveyra/features/dashboard/application/dashboard_providers.dart';
+import 'package:surveyra/features/dashboard/domain/dashboard_summary.dart';
+import 'package:surveyra/features/home/presentation/home_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -266,6 +269,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.didSignOut, isTrue);
     expect(find.text('Welcome back'), findsOneWidget);
+  });
+
+  testWidgets('community dashboard shows member stats and actions', (
+    tester,
+  ) async {
+    const summary = DashboardSummary(
+      role: DashboardRole.communityMember,
+      stats: {'available_surveys': 4, 'submitted_responses': 2},
+      recentActivity: [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => summary),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open surveys'), findsOneWidget);
+    expect(find.text('Your responses'), findsOneWidget);
+    expect(find.text('Browse surveys'), findsOneWidget);
+    expect(find.text('Response history'), findsOneWidget);
+    expect(find.text('Admin dashboard'), findsNothing);
+  });
+
+  testWidgets('admin dashboard shows admin stats and recent member activity', (
+    tester,
+  ) async {
+    final summary = DashboardSummary(
+      role: DashboardRole.admin,
+      stats: const {
+        'total_surveys': 3,
+        'published_surveys': 2,
+        'total_responses': 9,
+      },
+      recentActivity: [
+        DashboardActivity(
+          surveyTitle: 'Park improvement',
+          memberName: 'Mira Chen',
+          occurredAt: DateTime.utc(2026, 12, 30),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => summary),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('All surveys'), findsOneWidget);
+    expect(find.text('Published'), findsOneWidget);
+    expect(find.text('Responses'), findsOneWidget);
+    expect(find.text('Manage surveys'), findsOneWidget);
+    expect(find.text('Mira Chen responded'), findsOneWidget);
+    expect(find.text('Open surveys'), findsNothing);
+  });
+
+  testWidgets('community member cannot open the admin dashboard route', (
+    tester,
+  ) async {
+    const summary = DashboardSummary(
+      role: DashboardRole.communityMember,
+      stats: {'available_surveys': 0, 'submitted_responses': 0},
+      recentActivity: [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => summary),
+        ],
+        child: const MaterialApp(home: AdminDashboardPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Administrator access required'), findsOneWidget);
+    expect(find.text('All surveys'), findsNothing);
   });
 }
 

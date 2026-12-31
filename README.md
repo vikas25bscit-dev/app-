@@ -25,7 +25,7 @@ steps.
 
 1. Create a Supabase project and enable Email under **Authentication → Sign In / Providers**.
 2. Copy the **Project URL** and **publishable key** from the project dashboard.
-3. Run the SQL migrations in `supabase/migrations/` in filename order in the Supabase SQL Editor. The first creates profiles and private role storage; the second creates surveys, questions, options, responses, answers, and their RLS policies.
+3. Run the SQL migrations in `supabase/migrations/` in filename order in the Supabase SQL Editor. They create profiles and private roles, survey content and response tables with RLS, then the role-aware dashboard summary function.
 4. Copy `env/supabase.example.json` to `env/supabase.local.json` and fill in the project URL and publishable key. Keep the redirect URL as `surveyra://auth/callback` for Android, or set it to a registered web redirect for a web build.
 5. Run with `flutter run --dart-define-from-file=env/supabase.local.json`.
 6. Add the redirect URL to **Authentication → URL Configuration → Redirect URLs** in the Supabase dashboard. Password recovery emails return to Surveyra, where the password recovery event opens the new password form.
@@ -51,6 +51,11 @@ surveys and manage one unsubmitted response per survey; submitted responses are
 read-only to their owner and visible to admins. Answers are scoped to the
 member's own unsubmitted response, and choice options must belong to the same
 question.
+
+The home dashboard displays different statistics, actions, and recent activity
+for admins and community members. The `/admin` route checks the role-limited
+dashboard summary before showing the admin workspace. The summary RPC returns
+admin aggregates only to admins and a member's own response history to members.
 
 Members can request a password reset from the sign-in form. Reset links open a
 new password form, and Supabase updates the password only after its recovery

@@ -53,6 +53,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/account', builder: (context, state) => const AuthPage()),
       GoRoute(
+        path: '/admin',
+        builder: (context, state) => const AdminDashboardPage(),
+      ),
+      GoRoute(
         path: '/reset-password',
         builder: (context, state) => const ResetPasswordPage(),
       ),
