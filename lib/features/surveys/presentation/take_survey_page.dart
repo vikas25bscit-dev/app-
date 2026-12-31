@@ -109,6 +109,7 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
   final Map<String, SurveyResponseAnswer> _answers = {};
   final Map<String, TextEditingController> _controllers = {};
   Future<void> _saveQueue = Future.value();
+  int _currentIndex = 0;
   bool _submitting = false;
   bool _submitted = false;
 
@@ -160,7 +161,7 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
       final answeredCount = widget.questions
           .where((question) => _answers[question.id]?.isAnswered ?? false)
           .length;
-      final progress = answeredCount / widget.questions.length;
+      final currentQuestion = widget.questions[_currentIndex];
       return ListView(
         children: [
           AppResponsiveContent(
@@ -177,11 +178,13 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Your progress',
+                        'Question ${_currentIndex + 1} of ${widget.questions.length}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppTokens.spaceSm),
-                      LinearProgressIndicator(value: progress),
+                      LinearProgressIndicator(
+                        value: (_currentIndex + 1) / widget.questions.length,
+                      ),
                       const SizedBox(height: AppTokens.spaceXs),
                       Text(
                         '$answeredCount of ${widget.questions.length} answered',
@@ -190,28 +193,42 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
                   ),
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
-                ...widget.questions.map(
-                  (question) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppTokens.spaceMd),
-                    child: _questionCard(question),
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppTokens.spaceMd),
+                  child: _questionCard(currentQuestion),
                 ),
                 if (!_submitted)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: _submitting ? null : _submit,
-                      icon: _submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check_circle_outline),
-                      label: Text(
-                        _submitting ? 'Submitting…' : 'Submit survey',
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _currentIndex == 0 || _submitting
+                            ? null
+                            : () => setState(() => _currentIndex--),
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text('Previous'),
                       ),
-                    ),
+                      if (_currentIndex < widget.questions.length - 1)
+                        FilledButton.icon(
+                          onPressed: _submitting ? null : _goNext,
+                          icon: const Icon(Icons.arrow_forward),
+                          label: const Text('Next'),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: _submitting ? null : _submit,
+                          icon: _submitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.check_circle_outline),
+                          label: Text(_submitting ? 'Submitting…' : 'Submit'),
+                        ),
+                    ],
                   )
                 else
                   const AppSurfaceCard(
@@ -233,6 +250,19 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
       );
     },
   );
+
+  void _goNext() {
+    final question = widget.questions[_currentIndex];
+    if (question.isRequired && !(_answers[question.id]?.isAnswered ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Answer “${question.prompt}” before continuing.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _currentIndex++);
+  }
 
   Widget _questionCard(SurveyQuestion question) {
     final answer =
@@ -305,7 +335,12 @@ class _TakeSurveyFormState extends ConsumerState<_TakeSurveyForm> {
               enabled: !_submitted,
               maxLines: 4,
               maxLength: 10000,
+              textInputAction: TextInputAction.done,
               onChanged: (value) => _updateAnswer(question, const {}, value),
+              onSubmitted: (_) {
+                FocusScope.of(context).unfocus();
+                if (_currentIndex < widget.questions.length - 1) _goNext();
+              },
               decoration: const InputDecoration(
                 hintText: 'Write your answer',
                 alignLabelWithHint: true,

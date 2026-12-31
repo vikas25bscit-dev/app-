@@ -903,15 +903,32 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('0 of 3 answered'), findsOneWidget);
+    expect(find.text('Question 1 of 3'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Question 1 of 3'), findsOneWidget);
+    expect(
+      find.text('Answer “What should change?” before continuing.'),
+      findsOneWidget,
+    );
 
     await tester.enterText(find.byType(TextField).first, 'More green space');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.ensureVisible(find.text('Next'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
+    expect(find.text('Question 2 of 3'), findsOneWidget);
     await tester.tap(find.text('Single A'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.tap(find.text('Previous'));
     await tester.pumpAndSettle();
+    expect(find.text('Question 1 of 3'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Question 3 of 3'), findsOneWidget);
     await tester.tap(find.text('Multi A'));
     await tester.pumpAndSettle();
     expect(find.text('3 of 3 answered'), findsOneWidget);
@@ -919,8 +936,7 @@ void main() {
     expect(repository.responseAnswers['multi-q']?.optionIds, {'multi-a'});
     expect(repository.responseAnswers['text-q']?.text, 'More green space');
 
-    await tester.ensureVisible(find.text('Submit survey'));
-    await tester.tap(find.text('Submit survey'));
+    await tester.tap(find.text('Submit'));
     await tester.pumpAndSettle();
     expect(repository.submittedResponses, 1);
     expect(find.text('Your response has been submitted.'), findsOneWidget);
