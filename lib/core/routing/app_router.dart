@@ -3,14 +3,21 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/history/presentation/history_page.dart';
 import '../../features/home/presentation/home_page.dart';
+import '../../features/onboarding/presentation/onboarding_page.dart';
+import '../../features/onboarding/presentation/splash_page.dart';
 import '../../features/surveys/presentation/surveys_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../shared/widgets/app_navigation_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
-    initialLocation: '/',
+    initialLocation: '/launch',
     routes: [
+      GoRoute(path: '/launch', builder: (context, state) => const SplashPage()),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingPage(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppNavigationShell(navigationShell: navigationShell),

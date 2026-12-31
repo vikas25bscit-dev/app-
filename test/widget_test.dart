@@ -4,18 +4,43 @@ import 'package:material_ui/material_ui.dart';
 import 'package:surveyra/app/surveyra_app.dart';
 import 'package:surveyra/core/theme/theme_mode_provider.dart';
 import 'package:surveyra/core/theme/theme_mode_repository.dart';
+import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
+import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
 
 void main() {
-  testWidgets('app shell routes between its feature pages', (tester) async {
-    final repository = _InMemoryThemeModeRepository();
+  testWidgets('first launch shows onboarding and completes setup', (
+    tester,
+  ) async {
+    final onboardingRepository = _InMemoryOnboardingRepository();
+    final themeRepository = _InMemoryThemeModeRepository();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [themeModeRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          onboardingRepositoryProvider.overrideWithValue(onboardingRepository),
+          themeModeRepositoryProvider.overrideWithValue(themeRepository),
+        ],
         child: const SurveyraApp(),
       ),
     );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
 
+    expect(find.text('Better decisions begin with listening.'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Take part in the conversations that matter.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Get Started'), findsOneWidget);
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
     expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
+    expect(onboardingRepository.completed, isTrue);
 
     await tester.tap(find.text('Surveys').last);
     await tester.pumpAndSettle();
@@ -31,11 +56,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
-
-    expect(repository.savedMode, ThemeMode.dark);
+    expect(themeRepository.savedMode, ThemeMode.dark);
   });
 
-  testWidgets('wide layouts show the navigation rail', (tester) async {
+  testWidgets('skip completes onboarding and persists first-launch state', (
+    tester,
+  ) async {
+    final onboardingRepository = _InMemoryOnboardingRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          onboardingRepositoryProvider.overrideWithValue(onboardingRepository),
+          themeModeRepositoryProvider.overrideWithValue(
+            _InMemoryThemeModeRepository(),
+          ),
+        ],
+        child: const SurveyraApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    expect(onboardingRepository.completed, isTrue);
+    expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
+  });
+
+  testWidgets('returning users skip onboarding and wide layout uses a rail', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -44,6 +95,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          onboardingRepositoryProvider.overrideWithValue(
+            _InMemoryOnboardingRepository(completed: true),
+          ),
           themeModeRepositoryProvider.overrideWithValue(
             _InMemoryThemeModeRepository(),
           ),
@@ -51,8 +105,10 @@ void main() {
         child: const SurveyraApp(),
       ),
     );
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
+    expect(find.text('Your neighborhood, your voice.'), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });
@@ -86,5 +142,19 @@ class _InMemoryThemeModeRepository implements ThemeModeRepository {
   @override
   Future<void> save(ThemeMode mode) async {
     savedMode = mode;
+  }
+}
+
+class _InMemoryOnboardingRepository implements OnboardingRepository {
+  _InMemoryOnboardingRepository({this.completed = false});
+
+  bool completed;
+
+  @override
+  Future<bool> hasCompletedOnboarding() async => completed;
+
+  @override
+  Future<void> markCompleted() async {
+    completed = true;
   }
 }
