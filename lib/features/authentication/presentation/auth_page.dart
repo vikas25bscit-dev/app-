@@ -187,6 +187,13 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                   : 'New to Surveyra? Create an account',
                             ),
                           ),
+                          if (!isSignUp)
+                            TextButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : _requestPasswordReset,
+                              child: const Text('Forgot password?'),
+                            ),
                         ],
                       ),
                     ),
@@ -200,7 +207,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     );
   }
 
-  Widget _buildSignedInPage(User user, SupabaseAuthRepository repository) {
+  Widget _buildSignedInPage(User user, AuthRepository repository) {
     return Scaffold(
       appBar: AppBar(title: const Text('Your account')),
       body: ListView(
@@ -226,6 +233,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     icon: const Icon(Icons.logout),
                     label: const Text('Sign out'),
                   ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: AppTokens.spaceMd),
+                    _FeedbackPanel(message: _errorMessage!, isError: true),
+                  ],
                 ],
               ),
             ),
@@ -252,7 +263,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           email: _emailController.text,
           password: _passwordController.text,
         );
-        if (response.session == null) {
+        if (!response) {
           if (!mounted) return;
           setState(() {
             _statusMessage = 'Check your email to confirm your new account.';
@@ -276,13 +287,48 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     }
   }
 
-  Future<void> _signOut(SupabaseAuthRepository repository) async {
+  Future<void> _signOut(AuthRepository repository) async {
     setState(() => _isSubmitting = true);
     try {
       await repository.signOut();
     } catch (_) {
       if (mounted) {
         setState(() => _errorMessage = 'Could not sign out. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _requestPasswordReset() async {
+    final validation = AuthFormValidators.email(_emailController.text);
+    if (validation != null) {
+      setState(() {
+        _errorMessage = validation;
+        _statusMessage = null;
+      });
+      return;
+    }
+    final repository = ref.read(supabaseAuthRepositoryProvider);
+    if (repository == null) return;
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+      _statusMessage = null;
+    });
+    try {
+      await repository.sendPasswordReset(
+        email: _emailController.text,
+        redirectTo: SupabaseConfig.passwordResetRedirectUrl,
+      );
+      if (mounted) {
+        setState(
+          () => _statusMessage = 'If an account exists for this email, a password reset link is on its way.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = AuthFormValidators.errorMessage(error));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

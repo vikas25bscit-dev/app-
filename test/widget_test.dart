@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,10 @@ import 'package:surveyra/core/theme/theme_mode_provider.dart';
 import 'package:surveyra/core/theme/theme_mode_repository.dart';
 import 'package:surveyra/features/authentication/application/auth_providers.dart';
 import 'package:surveyra/features/authentication/domain/auth_form_validators.dart';
+import 'package:surveyra/features/authentication/data/supabase_auth_repository.dart';
+import 'package:surveyra/features/authentication/presentation/auth_page.dart';
+import 'package:surveyra/features/authentication/presentation/reset_password_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
 
@@ -183,6 +189,135 @@ void main() {
       isNull,
     );
   });
+
+  testWidgets(
+    'forgot password validates email and requests a private reset link',
+    (tester) async {
+      final repository = _InMemoryAuthRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            supabaseAuthRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const MaterialApp(home: AuthPage()),
+        ),
+      );
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your email address.'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'neighbor@example.org',
+      );
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(repository.resetEmail, 'neighbor@example.org');
+      expect(repository.resetRedirect, isNotEmpty);
+      expect(find.textContaining('If an account exists'), findsOneWidget);
+    },
+  );
+
+  testWidgets('reset password confirms and submits the new password', (
+    tester,
+  ) async {
+    final repository = _InMemoryAuthRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseAuthRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: ResetPasswordPage()),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'neighborhood8');
+    await tester.enterText(find.byType(TextFormField).last, 'neighborhood8');
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+    expect(repository.updatedPassword, 'neighborhood8');
+    expect(
+      find.text('Password updated. You can continue using Surveyra.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('restored session is displayed and can be signed out', (
+    tester,
+  ) async {
+    final user = User.fromJson({
+      'id': 'test-user',
+      'app_metadata': <String, dynamic>{},
+      'user_metadata': <String, dynamic>{},
+      'aud': 'authenticated',
+      'created_at': '2026-01-01T00:00:00.000Z',
+      'email': 'neighbor@example.org',
+    });
+    final repository = _InMemoryAuthRepository(user: user);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseAuthRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: AuthPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('neighbor@example.org'), findsOneWidget);
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(repository.didSignOut, isTrue);
+    expect(find.text('Welcome back'), findsOneWidget);
+  });
+}
+
+class _InMemoryAuthRepository implements AuthRepository {
+  _InMemoryAuthRepository({this.user});
+  User? user;
+  final _changes = StreamController<User?>.broadcast();
+  String? resetEmail;
+  String? resetRedirect;
+  String? updatedPassword;
+  bool didSignOut = false;
+  @override
+  User? get currentUser => user;
+  @override
+  Stream<AuthState> get authStateChanges => const Stream.empty();
+  @override
+  Stream<User?> get userChanges => Stream<User?>.multi((controller) {
+    controller.add(user);
+    final subscription = _changes.stream.listen(controller.add);
+    controller.onCancel = subscription.cancel;
+  });
+  @override
+  Future<void> signIn({
+    required String email,
+    required String password,
+  }) async {}
+  @override
+  Future<bool> signUp({
+    required String fullName,
+    required String email,
+    required String password,
+  }) async => true;
+  @override
+  Future<void> sendPasswordReset({
+    required String email,
+    required String redirectTo,
+  }) async {
+    resetEmail = email;
+    resetRedirect = redirectTo;
+  }
+
+  @override
+  Future<void> updatePassword(String password) async {
+    updatedPassword = password;
+  }
+
+  @override
+  Future<void> signOut() async {
+    didSignOut = true;
+    user = null;
+    _changes.add(null);
+  }
 }
 
 class _InMemoryThemeModeRepository implements ThemeModeRepository {

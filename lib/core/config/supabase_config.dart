@@ -3,6 +3,10 @@ abstract final class SupabaseConfig {
   static const publishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
   );
+  static const passwordResetRedirectUrl = String.fromEnvironment(
+    'SUPABASE_REDIRECT_URL',
+    defaultValue: 'surveyra://auth/callback',
+  );
 
   static bool get isConfigured {
     final uri = Uri.tryParse(projectUrl.trim());

@@ -5,9 +5,14 @@ import '../data/supabase_auth_repository.dart';
 
 final supabaseClientProvider = Provider<SupabaseClient?>((ref) => null);
 
-final supabaseAuthRepositoryProvider = Provider<SupabaseAuthRepository?>((ref) {
+final supabaseAuthRepositoryProvider = Provider<AuthRepository?>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return client == null ? null : SupabaseAuthRepository(client);
+});
+
+final authEventsProvider = StreamProvider<AuthState>((ref) {
+  final repository = ref.watch(supabaseAuthRepositoryProvider);
+  return repository?.authStateChanges ?? const Stream<AuthState>.empty();
 });
 
 final authUserProvider = StreamProvider<User?>((ref) {
