@@ -55,7 +55,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: ':responseId/review',
                     builder: (context, state) => ResponseReviewPage(
-                      item: state.extra! as SurveyHistoryItem,
+                      item: SurveyHistoryItem(
+                        responseId: state.pathParameters['responseId']!,
+                        surveyId: state.uri.queryParameters['surveyId']!,
+                        surveyTitle:
+                            state.uri.queryParameters['surveyTitle'] ??
+                            'Survey response',
+                        submittedAt: DateTime.parse(
+                          state.uri.queryParameters['submittedAt']!,
+                        ),
+                      ),
                     ),
                   ),
                 ],

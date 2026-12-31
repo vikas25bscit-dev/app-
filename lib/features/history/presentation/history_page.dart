@@ -74,8 +74,17 @@ class HistoryPage extends ConsumerWidget {
                                       ),
                                       trailing: const Icon(Icons.chevron_right),
                                       onTap: () => context.push(
-                                        '/history/${item.responseId}/review',
-                                        extra: item,
+                                        Uri(
+                                          path:
+                                              '/history/${item.responseId}/review',
+                                          queryParameters: {
+                                            'surveyId': item.surveyId,
+                                            'surveyTitle': item.surveyTitle,
+                                            'submittedAt': item.submittedAt
+                                                .toUtc()
+                                                .toIso8601String(),
+                                          },
+                                        ).toString(),
                                       ),
                                     ),
                                   ),

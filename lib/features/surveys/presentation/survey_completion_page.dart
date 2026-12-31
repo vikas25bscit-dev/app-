@@ -50,11 +50,12 @@ class SurveyCompletionPage extends StatelessWidget {
                 spacing: AppTokens.spaceSm,
                 runSpacing: AppTokens.spaceSm,
                 children: [
-                  FilledButton.icon(
-                    onPressed: () => context.go('/history'),
-                    icon: const Icon(Icons.history),
-                    label: const Text('View response history'),
-                  ),
+                  if (!pendingSync)
+                    FilledButton.icon(
+                      onPressed: () => context.go('/history'),
+                      icon: const Icon(Icons.history),
+                      label: const Text('View response history'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () => context.go('/surveys'),
                     icon: const Icon(Icons.poll_outlined),

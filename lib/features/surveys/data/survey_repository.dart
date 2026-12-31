@@ -718,6 +718,17 @@ class SupabaseSurveyRepository implements SurveyRepository {
         answer.optionIds,
       );
     }
+    final latest = await _offlineStore.responseForSurvey(
+      userId,
+      draft.surveyId,
+    );
+    if (latest != null && _hasNewerResponseEdits(draft, latest)) {
+      await _offlineStore.saveResponse(
+        latest.copyWith(remoteResponseId: remoteId, pendingSync: true),
+        userId,
+      );
+      return;
+    }
     var submitted = draft.submitted;
     if (draft.submitPending) {
       final current = await _client
@@ -746,6 +757,21 @@ class SupabaseSurveyRepository implements SurveyRepository {
       }
       submitted = true;
     }
+    final latestAfterSubmit = await _offlineStore.responseForSurvey(
+      userId,
+      draft.surveyId,
+    );
+    if (latestAfterSubmit != null &&
+        _hasNewerResponseEdits(draft, latestAfterSubmit)) {
+      await _offlineStore.saveResponse(
+        latestAfterSubmit.copyWith(
+          remoteResponseId: remoteId,
+          pendingSync: true,
+        ),
+        userId,
+      );
+      return;
+    }
     await _offlineStore.saveResponse(
       draft.copyWith(
         remoteResponseId: remoteId,
@@ -755,6 +781,26 @@ class SupabaseSurveyRepository implements SurveyRepository {
       ),
       userId,
     );
+  }
+
+  bool _hasNewerResponseEdits(
+    OfflineResponseDraft synced,
+    OfflineResponseDraft latest,
+  ) {
+    if (synced.submitPending != latest.submitPending ||
+        synced.answers.length != latest.answers.length) {
+      return true;
+    }
+    for (final entry in latest.answers.entries) {
+      final old = synced.answers[entry.key];
+      if (old == null ||
+          old.text != entry.value.text ||
+          old.optionIds.length != entry.value.optionIds.length ||
+          !old.optionIds.containsAll(entry.value.optionIds)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _saveRemoteAnswer(
