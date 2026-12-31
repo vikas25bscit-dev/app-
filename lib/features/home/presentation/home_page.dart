@@ -108,6 +108,11 @@ class AdminDashboard extends StatelessWidget {
         onPressed: () => context.go('/admin/surveys/create'),
       ),
       _QuickAction(
+        label: 'Survey results',
+        icon: Icons.bar_chart_outlined,
+        onPressed: () => context.go('/admin/results'),
+      ),
+      _QuickAction(
         label: 'Admin workspace',
         icon: Icons.admin_panel_settings_outlined,
         onPressed: () => standalone ? context.go('/') : context.go('/admin'),

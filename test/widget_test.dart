@@ -33,6 +33,8 @@ import 'package:surveyra/features/surveys/presentation/survey_preview_page.dart'
 import 'package:surveyra/features/surveys/presentation/surveys_page.dart';
 import 'package:surveyra/features/surveys/presentation/take_survey_page.dart';
 import 'package:surveyra/features/surveys/presentation/survey_completion_page.dart';
+import 'package:surveyra/features/surveys/presentation/admin_results_page.dart';
+import 'package:surveyra/features/surveys/domain/survey_result_summary.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -1096,6 +1098,80 @@ void main() {
     expect(find.text('Which area needs care?'), findsOneWidget);
     expect(find.text('North playground'), findsOneWidget);
   });
+
+  testWidgets('admin results show statistics and support search and filters', (
+    tester,
+  ) async {
+    final repository = _InMemorySurveyRepository()
+      ..resultSummaries.addAll(const [
+        SurveyResultSummary(
+          surveyId: 'result-1',
+          title: 'Park improvements',
+          description: 'Gather ideas for local parks.',
+          category: 'Parks',
+          status: 'published',
+          submittedResponses: 8,
+          inProgressResponses: 2,
+        ),
+        SurveyResultSummary(
+          surveyId: 'result-2',
+          title: 'Bus routes',
+          description: 'Review transport routes.',
+          category: 'Transport',
+          status: 'archived',
+          submittedResponses: 3,
+          inProgressResponses: 0,
+        ),
+      ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => _adminSummary),
+          surveyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: AdminResultsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Survey results'), findsNWidgets(2));
+    expect(find.text('Submitted'), findsOneWidget);
+    expect(find.text('11'), findsOneWidget);
+    expect(find.text('2'), findsNWidgets(2));
+    expect(find.text('Park improvements'), findsOneWidget);
+    expect(find.text('8 submitted'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Closed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bus routes'), findsOneWidget);
+    expect(find.text('Park improvements'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'park');
+    await tester.pumpAndSettle();
+    expect(find.text('Park improvements'), findsOneWidget);
+    expect(find.text('Bus routes'), findsNothing);
+  });
+
+  testWidgets('community members cannot load admin results', (tester) async {
+    final repository = _InMemorySurveyRepository();
+    const memberSummary = DashboardSummary(
+      role: DashboardRole.communityMember,
+      stats: {'available_surveys': 0, 'submitted_responses': 0},
+      recentActivity: [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => memberSummary),
+          surveyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: AdminResultsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Administrator access required'), findsOneWidget);
+    expect(repository.resultLoadCalls, 0);
+  });
 }
 
 const _adminSummary = DashboardSummary(
@@ -1213,6 +1289,8 @@ class _InMemorySurveyRepository implements SurveyRepository {
   final Map<String, String> responseIds = {};
   final Map<String, SurveyResponseAnswer> responseAnswers = {};
   final List<SurveyHistoryItem> historyItems = [];
+  final List<SurveyResultSummary> resultSummaries = [];
+  int resultLoadCalls = 0;
   final Set<String> submittedResponseIds = {};
   int submittedResponses = 0;
 
@@ -1268,6 +1346,12 @@ class _InMemorySurveyRepository implements SurveyRepository {
 
   @override
   Future<List<SurveyDetails>> loadSurveys() async => surveys;
+
+  @override
+  Future<List<SurveyResultSummary>> loadSurveyResults() async {
+    resultLoadCalls++;
+    return resultSummaries;
+  }
 
   @override
   Future<SurveyDetails?> loadSurvey(String surveyId) async {

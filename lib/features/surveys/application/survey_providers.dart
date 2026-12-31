@@ -6,6 +6,7 @@ import '../data/survey_repository.dart';
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 import '../domain/survey_response_answer.dart';
+import '../domain/survey_result_summary.dart';
 
 final surveyRepositoryProvider = Provider<SurveyRepository?>((ref) {
   final client = ref.watch(supabaseClientProvider);
@@ -18,6 +19,12 @@ final surveyListProvider = FutureProvider.autoDispose<List<SurveyDetails>>((
   final repository = ref.watch(surveyRepositoryProvider);
   return repository?.loadSurveys() ?? Future.value(const []);
 });
+
+final surveyResultsProvider =
+    FutureProvider.autoDispose<List<SurveyResultSummary>>((ref) {
+      final repository = ref.watch(surveyRepositoryProvider);
+      return repository?.loadSurveyResults() ?? Future.value(const []);
+    });
 
 final availableSurveysProvider =
     FutureProvider.autoDispose<List<AvailableSurvey>>((ref) {

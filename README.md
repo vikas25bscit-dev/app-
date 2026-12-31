@@ -79,6 +79,9 @@ show a confirmation screen with a direct link to response history.
 Members can open their submitted response history and review saved answers;
 history queries and RLS policies limit survey and answer access to their own
 responses, including surveys that have since closed.
+Administrators can search and filter survey summaries with submitted and
+in-progress counts; the results view reads response rows through the existing
+administrator-only RLS policy.
 
 Members can request a password reset from the sign-in form. Reset links open a
 new password form, and Supabase updates the password only after its recovery

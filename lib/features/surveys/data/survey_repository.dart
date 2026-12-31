@@ -4,9 +4,11 @@ import '../../history/domain/survey_history_item.dart';
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 import '../domain/survey_response_answer.dart';
+import '../domain/survey_result_summary.dart';
 
 abstract interface class SurveyRepository {
   Future<List<SurveyDetails>> loadSurveys();
+  Future<List<SurveyResultSummary>> loadSurveyResults();
   Future<List<AvailableSurvey>> loadAvailableSurveys();
   Future<String> startResponse(String surveyId);
   Future<List<SurveyResponseAnswer>> loadResponseAnswers(String responseId);
@@ -77,6 +79,40 @@ class SupabaseSurveyRepository implements SurveyRepository {
         .select(_surveyColumns)
         .order('created_at', ascending: false);
     return rows.map(SurveyDetails.fromJson).toList(growable: false);
+  }
+
+  @override
+  Future<List<SurveyResultSummary>> loadSurveyResults() async {
+    final surveyRows = await _client
+        .from('surveys')
+        .select(_surveyColumns)
+        .order('created_at', ascending: false);
+    final responseRows = await _client
+        .from('survey_responses')
+        .select('survey_id,submitted_at');
+    final counts = <String, (int submitted, int inProgress)>{};
+    for (final row in responseRows) {
+      final surveyId = row['survey_id'] as String;
+      final previous = counts[surveyId] ?? (0, 0);
+      counts[surveyId] = row['submitted_at'] == null
+          ? (previous.$1, previous.$2 + 1)
+          : (previous.$1 + 1, previous.$2);
+    }
+    return surveyRows
+        .map((row) {
+          final survey = SurveyDetails.fromJson(row);
+          final count = counts[survey.id] ?? (0, 0);
+          return SurveyResultSummary(
+            surveyId: survey.id,
+            title: survey.title,
+            description: survey.description,
+            category: survey.category,
+            status: survey.status,
+            submittedResponses: count.$1,
+            inProgressResponses: count.$2,
+          );
+        })
+        .toList(growable: false);
   }
 
   @override
