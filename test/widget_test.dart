@@ -15,6 +15,9 @@ import 'package:surveyra/features/authentication/presentation/reset_password_pag
 import 'package:surveyra/features/dashboard/application/dashboard_providers.dart';
 import 'package:surveyra/features/dashboard/domain/dashboard_summary.dart';
 import 'package:surveyra/features/home/presentation/home_page.dart';
+import 'package:surveyra/features/history/domain/survey_history_item.dart';
+import 'package:surveyra/features/history/presentation/history_page.dart';
+import 'package:surveyra/features/history/presentation/response_review_page.dart';
 import 'package:surveyra/features/settings/presentation/settings_page.dart';
 import 'package:surveyra/features/surveys/application/survey_providers.dart';
 import 'package:surveyra/features/surveys/data/survey_repository.dart';
@@ -1026,6 +1029,73 @@ void main() {
       expect(repository.submittedResponses, 0);
     },
   );
+
+  testWidgets('history shows submission dates and reviews only saved answers', (
+    tester,
+  ) async {
+    final item = SurveyHistoryItem(
+      responseId: 'response-history',
+      surveyId: 'history-survey',
+      surveyTitle: 'Closed park survey',
+      submittedAt: DateTime.utc(2026, 11, 12),
+    );
+    final repository = _InMemorySurveyRepository()
+      ..surveys.add(
+        _sampleSurvey(
+          'history-survey',
+          'Closed park survey',
+          status: 'archived',
+        ),
+      )
+      ..questions.add(
+        _choiceQuestion(
+          'history-q',
+          'Which area needs care?',
+          1,
+          'single_choice',
+          [
+            ('history-option', 'North playground'),
+            ('other-option', 'South path'),
+          ],
+        ),
+      )
+      ..historyItems.add(item)
+      ..responseAnswers['history-q'] = const SurveyResponseAnswer(
+        questionId: 'history-q',
+        text: null,
+        optionIds: {'history-option'},
+      );
+    final router = GoRouter(
+      initialLocation: '/history',
+      routes: [
+        GoRoute(
+          path: '/history',
+          builder: (context, state) => const HistoryPage(),
+          routes: [
+            GoRoute(
+              path: ':responseId/review',
+              builder: (context, state) =>
+                  ResponseReviewPage(item: state.extra! as SurveyHistoryItem),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [surveyRepositoryProvider.overrideWithValue(repository)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Closed park survey'), findsOneWidget);
+    expect(find.text('Submitted 12/11/2026'), findsOneWidget);
+    await tester.tap(find.text('Closed park survey'));
+    await tester.pumpAndSettle();
+    expect(find.text('Which area needs care?'), findsOneWidget);
+    expect(find.text('North playground'), findsOneWidget);
+  });
 }
 
 const _adminSummary = DashboardSummary(
@@ -1142,6 +1212,7 @@ class _InMemorySurveyRepository implements SurveyRepository {
   int deleteSurveyCalls = 0;
   final Map<String, String> responseIds = {};
   final Map<String, SurveyResponseAnswer> responseAnswers = {};
+  final List<SurveyHistoryItem> historyItems = [];
   final Set<String> submittedResponseIds = {};
   int submittedResponses = 0;
 
@@ -1191,6 +1262,9 @@ class _InMemorySurveyRepository implements SurveyRepository {
   @override
   Future<bool> hasSubmittedResponse(String responseId) async =>
       submittedResponseIds.contains(responseId);
+
+  @override
+  Future<List<SurveyHistoryItem>> loadResponseHistory() async => historyItems;
 
   @override
   Future<List<SurveyDetails>> loadSurveys() async => surveys;

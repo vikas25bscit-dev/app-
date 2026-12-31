@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/authentication/application/auth_providers.dart';
+import '../../history/domain/survey_history_item.dart';
 import '../data/survey_repository.dart';
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
+import '../domain/survey_response_answer.dart';
 
 final surveyRepositoryProvider = Provider<SurveyRepository?>((ref) {
   final client = ref.watch(supabaseClientProvider);
@@ -21,6 +23,19 @@ final availableSurveysProvider =
     FutureProvider.autoDispose<List<AvailableSurvey>>((ref) {
       final repository = ref.watch(surveyRepositoryProvider);
       return repository?.loadAvailableSurveys() ?? Future.value(const []);
+    });
+
+final responseHistoryProvider =
+    FutureProvider.autoDispose<List<SurveyHistoryItem>>((ref) {
+      final repository = ref.watch(surveyRepositoryProvider);
+      return repository?.loadResponseHistory() ?? Future.value(const []);
+    });
+
+final surveyResponseAnswersProvider = FutureProvider.autoDispose
+    .family<List<SurveyResponseAnswer>, String>((ref, responseId) {
+      final repository = ref.watch(surveyRepositoryProvider);
+      return repository?.loadResponseAnswers(responseId) ??
+          Future.value(const []);
     });
 
 final surveyDetailsProvider = FutureProvider.autoDispose

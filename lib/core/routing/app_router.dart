@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/history/presentation/history_page.dart';
+import '../../features/history/presentation/response_review_page.dart';
+import '../../features/history/domain/survey_history_item.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/authentication/presentation/auth_page.dart';
 import '../../features/authentication/presentation/reset_password_page.dart';
@@ -48,6 +50,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/history',
                 builder: (context, state) => const HistoryPage(),
+                routes: [
+                  GoRoute(
+                    path: ':responseId/review',
+                    builder: (context, state) => ResponseReviewPage(
+                      item: state.extra! as SurveyHistoryItem,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

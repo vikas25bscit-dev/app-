@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../history/domain/survey_history_item.dart';
 import '../domain/available_survey.dart';
 import '../domain/survey_question.dart';
 import '../domain/survey_response_answer.dart';
@@ -10,6 +11,7 @@ abstract interface class SurveyRepository {
   Future<String> startResponse(String surveyId);
   Future<List<SurveyResponseAnswer>> loadResponseAnswers(String responseId);
   Future<bool> hasSubmittedResponse(String responseId);
+  Future<List<SurveyHistoryItem>> loadResponseHistory();
   Future<void> saveResponseAnswer({
     required String responseId,
     required String questionId,
@@ -211,6 +213,19 @@ class SupabaseSurveyRepository implements SurveyRepository {
         .eq('id', responseId)
         .maybeSingle();
     return row?['submitted_at'] != null;
+  }
+
+  @override
+  Future<List<SurveyHistoryItem>> loadResponseHistory() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return const [];
+    final rows = await _client
+        .from('survey_responses')
+        .select('id,survey_id,submitted_at,surveys(title)')
+        .eq('user_id', user.id)
+        .not('submitted_at', 'is', null)
+        .order('submitted_at', ascending: false);
+    return rows.map(SurveyHistoryItem.fromJson).toList(growable: false);
   }
 
   @override
