@@ -10,6 +10,8 @@ import '../../features/onboarding/presentation/splash_page.dart';
 import '../../features/surveys/presentation/surveys_page.dart';
 import '../../features/surveys/presentation/create_survey_page.dart';
 import '../../features/surveys/presentation/survey_question_editor_page.dart';
+import '../../features/surveys/presentation/survey_preview_page.dart';
+import '../../features/surveys/presentation/edit_survey_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../shared/widgets/app_navigation_shell.dart';
 
@@ -75,6 +77,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => SurveyQuestionEditorPage(
           surveyId: state.pathParameters['surveyId']!,
         ),
+      ),
+      GoRoute(
+        path: '/admin/surveys/:surveyId/edit',
+        builder: (context, state) =>
+            EditSurveyPage(surveyId: state.pathParameters['surveyId']!),
+      ),
+      GoRoute(
+        path: '/surveys/:surveyId/preview',
+        builder: (context, state) =>
+            SurveyPreviewPage(surveyId: state.pathParameters['surveyId']!),
       ),
       GoRoute(
         path: '/reset-password',

@@ -9,6 +9,19 @@ final surveyRepositoryProvider = Provider<SurveyRepository?>((ref) {
   return client == null ? null : SupabaseSurveyRepository(client);
 });
 
+final surveyListProvider = FutureProvider.autoDispose<List<SurveyDetails>>((
+  ref,
+) {
+  final repository = ref.watch(surveyRepositoryProvider);
+  return repository?.loadSurveys() ?? Future.value(const []);
+});
+
+final surveyDetailsProvider = FutureProvider.autoDispose
+    .family<SurveyDetails?, String>((ref, surveyId) {
+      final repository = ref.watch(surveyRepositoryProvider);
+      return repository?.loadSurvey(surveyId) ?? Future.value(null);
+    });
+
 final surveyQuestionsProvider = FutureProvider.autoDispose
     .family<List<SurveyQuestion>, String>((ref, surveyId) {
       final repository = ref.watch(surveyRepositoryProvider);

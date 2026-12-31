@@ -3,11 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../features/authentication/application/auth_providers.dart';
 import '../../../features/dashboard/application/dashboard_providers.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_responsive_content.dart';
 import '../../../shared/widgets/app_surface_card.dart';
+import '../application/survey_providers.dart';
+import '../data/survey_repository.dart';
+import '../domain/survey_question.dart';
 
 class SurveysPage extends ConsumerWidget {
   const SurveysPage({super.key});
@@ -20,102 +24,292 @@ class SurveysPage extends ConsumerWidget {
       appBar: AppBar(title: Text(isAdmin ? 'Survey management' : 'Surveys')),
       body: summary.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _SurveyMessage(
+        error: (error, stack) => _PageMessage(
           title: 'Surveys are unavailable',
           message: 'Check your connection and try again.',
           retry: () => ref.invalidate(dashboardSummaryProvider),
         ),
-        data: (value) => value?.isAdmin == true
-            ? const _AdminSurveyLanding()
-            : const _CommunitySurveyLanding(),
+        data: (value) => _SurveyList(isAdmin: value?.isAdmin ?? false),
       ),
     );
   }
 }
 
-class _AdminSurveyLanding extends StatelessWidget {
-  const _AdminSurveyLanding();
+class _SurveyList extends ConsumerWidget {
+  const _SurveyList({required this.isAdmin});
+  final bool isAdmin;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: [
-      AppResponsiveContent(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppPageHeader(
-              title: 'Survey management',
-              description: 'Create a draft, add questions, then publish it for your community.',
-            ),
-            const SizedBox(height: AppTokens.spaceLg),
-            AppSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.edit_note_outlined,
-                    size: 36,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(height: AppTokens.spaceMd),
-                  Text(
-                    'Start a new survey',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: AppTokens.spaceXs),
-                  const Text(
-                    'Save it as a draft while you prepare questions and review the details.',
-                  ),
-                  const SizedBox(height: AppTokens.spaceLg),
-                  FilledButton.icon(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final surveys = ref.watch(surveyListProvider);
+    final auth = ref.watch(authUserProvider);
+    final repository = ref.watch(supabaseAuthRepositoryProvider);
+    final currentUserId = auth.value?.id ?? repository?.currentUser?.id;
+    return ListView(
+      children: [
+        AppResponsiveContent(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppPageHeader(
+                title: isAdmin ? 'Survey management' : 'Community surveys',
+                description: isAdmin
+                    ? 'Preview, update, publish, and close your neighborhood surveys.'
+                    : 'Share your perspective on the things happening nearby.',
+              ),
+              if (isAdmin) ...[
+                const SizedBox(height: AppTokens.spaceMd),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
                     onPressed: () => context.push('/admin/surveys/create'),
                     icon: const Icon(Icons.add),
                     label: const Text('Create survey'),
                   ),
-                ],
+                ),
+              ],
+              const SizedBox(height: AppTokens.spaceLg),
+              surveys.when(
+                loading: () => const AppSurfaceCard(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (error, stack) => _PageMessage(
+                  title: 'Could not load surveys',
+                  message: 'Check your connection and try again.',
+                  retry: () => ref.invalidate(surveyListProvider),
+                ),
+                data: (items) => items.isEmpty
+                    ? Column(
+                        children: [
+                          AppEmptyState(
+                            icon: isAdmin
+                                ? Icons.edit_note_outlined
+                                : Icons.poll_outlined,
+                            title: isAdmin
+                                ? 'No surveys yet'
+                                : 'No published surveys yet',
+                            message: isAdmin
+                                ? 'Create a draft to start preparing a neighborhood survey.'
+                                : 'When a survey is published for your neighborhood, it will show up here.',
+                          ),
+                          if (isAdmin) ...[
+                            const SizedBox(height: AppTokens.spaceMd),
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  context.push('/admin/surveys/create'),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Create survey'),
+                            ),
+                          ],
+                        ],
+                      )
+                    : Column(
+                        children: items
+                            .map(
+                              (survey) => Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppTokens.spaceMd,
+                                ),
+                                child: _SurveyCard(
+                                  survey: survey,
+                                  isAdmin: isAdmin,
+                                  canManage:
+                                      isAdmin &&
+                                      currentUserId == survey.createdBy,
+                                  onPublish: () => _confirmAction(
+                                    context,
+                                    ref,
+                                    survey,
+                                    'Publish survey?',
+                                    'Members will be able to see and answer “${survey.title}”.',
+                                    'Publish',
+                                    (repo) => repo.publishSurvey(survey.id),
+                                  ),
+                                  onClose: () => _confirmAction(
+                                    context,
+                                    ref,
+                                    survey,
+                                    'Close survey?',
+                                    '“${survey.title}” will no longer be visible to members.',
+                                    'Close survey',
+                                    (repo) => repo.closeSurvey(survey.id),
+                                  ),
+                                  onDelete: () => _confirmAction(
+                                    context,
+                                    ref,
+                                    survey,
+                                    'Delete survey?',
+                                    '“${survey.title}” and its questions will be deleted. Surveys with responses cannot be deleted.',
+                                    'Delete survey',
+                                    (repo) => repo.deleteSurvey(survey.id),
+                                    destructive: true,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                      ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ],
+    );
+  }
+
+  Future<void> _confirmAction(
+    BuildContext context,
+    WidgetRef ref,
+    SurveyDetails survey,
+    String title,
+    String message,
+    String confirmLabel,
+    Future<void> Function(SurveyRepository repository) action, {
+    bool destructive = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                  )
+                : null,
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+    if (confirmed != true || !context.mounted) return;
+    final repository = ref.read(surveyRepositoryProvider);
+    if (repository == null) return;
+    try {
+      await action(repository);
+      ref.invalidate(surveyListProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$confirmLabel successful.')));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save this survey change. Try again.'),
+          ),
+        );
+      }
+    }
+  }
 }
 
-class _CommunitySurveyLanding extends StatelessWidget {
-  const _CommunitySurveyLanding();
+class _SurveyCard extends StatelessWidget {
+  const _SurveyCard({
+    required this.survey,
+    required this.isAdmin,
+    required this.canManage,
+    required this.onPublish,
+    required this.onClose,
+    required this.onDelete,
+  });
+
+  final SurveyDetails survey;
+  final bool isAdmin;
+  final bool canManage;
+  final VoidCallback onPublish;
+  final VoidCallback onClose;
+  final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: [
-      AppResponsiveContent(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppPageHeader(
-              title: 'Community surveys',
-              description:
-                  'Share your perspective on the things happening nearby.',
-            ),
-            const SizedBox(height: AppTokens.spaceLg),
-            const AppEmptyState(
-              icon: Icons.poll_outlined,
-              title: 'No published surveys yet',
-              message: 'When a survey is published for your neighborhood, it will show up here.',
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final deadline = survey.deadline;
+    final deadlineText = deadline == null
+        ? 'No deadline'
+        : 'Deadline ${deadline.toLocal().day}/${deadline.toLocal().month}/${deadline.toLocal().year}';
+    return AppSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppTokens.spaceSm,
+            runSpacing: AppTokens.spaceXs,
+            children: [
+              Text(survey.title, style: Theme.of(context).textTheme.titleLarge),
+              Chip(label: Text(survey.statusLabel)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.spaceXs),
+          Text(survey.description),
+          const SizedBox(height: AppTokens.spaceSm),
+          Wrap(
+            spacing: AppTokens.spaceSm,
+            runSpacing: AppTokens.spaceXs,
+            children: [
+              Chip(label: Text(survey.category)),
+              Chip(label: Text(deadlineText)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.spaceSm),
+          Wrap(
+            spacing: AppTokens.spaceSm,
+            runSpacing: AppTokens.spaceSm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => context.push('/surveys/${survey.id}/preview'),
+                icon: const Icon(Icons.visibility_outlined),
+                label: const Text('Preview'),
+              ),
+              if (canManage && survey.isDraft) ...[
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      context.push('/admin/surveys/${survey.id}/edit'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () =>
+                      context.push('/admin/surveys/${survey.id}/questions'),
+                  icon: const Icon(Icons.format_list_bulleted_add),
+                  label: const Text('Questions'),
+                ),
+                FilledButton.icon(
+                  onPressed: onPublish,
+                  icon: const Icon(Icons.publish_outlined),
+                  label: const Text('Publish'),
+                ),
+              ],
+              if (canManage && survey.isPublished)
+                OutlinedButton.icon(
+                  onPressed: onClose,
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  label: const Text('Close survey'),
+                ),
+              if (canManage)
+                TextButton.icon(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Delete'),
+                ),
+            ],
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
 
-class _SurveyMessage extends StatelessWidget {
-  const _SurveyMessage({
-    required this.title,
-    required this.message,
-    this.retry,
-  });
+class _PageMessage extends StatelessWidget {
+  const _PageMessage({required this.title, required this.message, this.retry});
   final String title;
   final String message;
   final VoidCallback? retry;

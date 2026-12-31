@@ -3,6 +3,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/survey_question.dart';
 
 abstract interface class SurveyRepository {
+  Future<List<SurveyDetails>> loadSurveys();
+  Future<SurveyDetails?> loadSurvey(String surveyId);
+
   Future<String> createDraft({
     required String title,
     required String description,
@@ -31,12 +34,45 @@ abstract interface class SurveyRepository {
   Future<void> deleteQuestion(String questionId);
 
   Future<void> reorderQuestions(String surveyId, List<String> questionIds);
+
+  Future<void> updateSurvey({
+    required String surveyId,
+    required String title,
+    required String description,
+    required String category,
+    required DateTime? deadline,
+  });
+  Future<void> publishSurvey(String surveyId);
+  Future<void> closeSurvey(String surveyId);
+  Future<void> deleteSurvey(String surveyId);
 }
 
 class SupabaseSurveyRepository implements SurveyRepository {
   const SupabaseSurveyRepository(this._client);
 
   final SupabaseClient _client;
+
+  static const _surveyColumns =
+      'id,created_by,title,description,category,status,deadline,published_at';
+
+  @override
+  Future<List<SurveyDetails>> loadSurveys() async {
+    final rows = await _client
+        .from('surveys')
+        .select(_surveyColumns)
+        .order('created_at', ascending: false);
+    return rows.map(SurveyDetails.fromJson).toList(growable: false);
+  }
+
+  @override
+  Future<SurveyDetails?> loadSurvey(String surveyId) async {
+    final row = await _client
+        .from('surveys')
+        .select(_surveyColumns)
+        .eq('id', surveyId)
+        .maybeSingle();
+    return row == null ? null : SurveyDetails.fromJson(row);
+  }
 
   @override
   Future<String> createDraft({
@@ -131,5 +167,40 @@ class SupabaseSurveyRepository implements SurveyRepository {
       'reorder_survey_questions',
       params: {'p_survey_id': surveyId, 'p_question_ids': questionIds},
     );
+  }
+
+  @override
+  Future<void> updateSurvey({
+    required String surveyId,
+    required String title,
+    required String description,
+    required String category,
+    required DateTime? deadline,
+  }) async {
+    await _client.rpc(
+      'update_survey_details',
+      params: {
+        'p_survey_id': surveyId,
+        'p_title': title.trim(),
+        'p_description': description.trim(),
+        'p_category': category,
+        'p_deadline': deadline?.toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<void> publishSurvey(String surveyId) async {
+    await _client.rpc('publish_survey', params: {'p_survey_id': surveyId});
+  }
+
+  @override
+  Future<void> closeSurvey(String surveyId) async {
+    await _client.rpc('close_survey', params: {'p_survey_id': surveyId});
+  }
+
+  @override
+  Future<void> deleteSurvey(String surveyId) async {
+    await _client.rpc('delete_survey', params: {'p_survey_id': surveyId});
   }
 }

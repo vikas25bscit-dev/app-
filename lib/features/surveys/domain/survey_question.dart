@@ -17,6 +17,47 @@ class SurveyQuestionOption {
       );
 }
 
+class SurveyDetails {
+  const SurveyDetails({
+    required this.id,
+    required this.createdBy,
+    required this.title,
+    required this.description,
+    required this.category,
+    required this.status,
+    required this.deadline,
+    required this.publishedAt,
+  });
+
+  final String id;
+  final String createdBy;
+  final String title;
+  final String description;
+  final String category;
+  final String status;
+  final DateTime? deadline;
+  final DateTime? publishedAt;
+
+  bool get isDraft => status == 'draft';
+  bool get isPublished => status == 'published';
+  String get statusLabel => switch (status) {
+    'published' => 'Published',
+    'archived' => 'Closed',
+    _ => 'Draft',
+  };
+
+  factory SurveyDetails.fromJson(Map<String, dynamic> json) => SurveyDetails(
+    id: json['id'] as String,
+    createdBy: json['created_by'] as String,
+    title: json['title'] as String,
+    description: json['description'] as String? ?? '',
+    category: json['category'] as String? ?? 'Community',
+    status: json['status'] as String,
+    deadline: DateTime.tryParse(json['deadline'] as String? ?? ''),
+    publishedAt: DateTime.tryParse(json['published_at'] as String? ?? ''),
+  );
+}
+
 class SurveyQuestion {
   const SurveyQuestion({
     required this.id,

@@ -22,6 +22,9 @@ import 'package:surveyra/features/surveys/presentation/create_survey_page.dart';
 import 'package:surveyra/features/surveys/domain/survey_question.dart';
 import 'package:surveyra/features/surveys/domain/survey_question_validators.dart';
 import 'package:surveyra/features/surveys/presentation/survey_question_editor_page.dart';
+import 'package:surveyra/features/surveys/presentation/edit_survey_page.dart';
+import 'package:surveyra/features/surveys/presentation/survey_preview_page.dart';
+import 'package:surveyra/features/surveys/presentation/surveys_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:surveyra/features/onboarding/application/onboarding_provider.dart';
 import 'package:surveyra/features/onboarding/data/onboarding_repository.dart';
@@ -745,7 +748,156 @@ void main() {
     expect(repository.deleteCalls, 1);
     expect(repository.questions.single.id, 'q1');
   });
+
+  testWidgets(
+    'admin edits, publishes, closes, and deletes a survey with confirmation',
+    (tester) async {
+      final repository = _InMemorySurveyRepository()
+        ..surveys.add(_sampleSurvey('s1', 'Park survey', status: 'draft'));
+      await tester.pumpWidget(_surveyManagementApp(repository));
+      await tester.pumpAndSettle();
+      expect(find.text('Park survey'), findsOneWidget);
+      expect(find.text('Draft'), findsOneWidget);
+
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Publish survey?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repository.publishCalls, 0);
+
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish').last);
+      await tester.pumpAndSettle();
+      expect(repository.publishCalls, 1);
+      expect(find.text('Published'), findsOneWidget);
+
+      await tester.tap(find.text('Close survey'));
+      await tester.pumpAndSettle();
+      expect(find.text('Close survey?'), findsOneWidget);
+      await tester.tap(find.text('Close survey').last);
+      await tester.pumpAndSettle();
+      expect(repository.closeCalls, 1);
+      expect(find.text('Closed'), findsOneWidget);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete survey?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repository.deleteSurveyCalls, 0);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete survey').last);
+      await tester.pumpAndSettle();
+      expect(repository.deleteSurveyCalls, 1);
+      expect(find.text('No surveys yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets('draft metadata edits save through the survey repository', (
+    tester,
+  ) async {
+    final repository = _InMemorySurveyRepository()
+      ..surveys.add(_sampleSurvey('s1', 'Park survey', status: 'draft'));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardSummaryProvider.overrideWith((ref) async => _adminSummary),
+          surveyRepositoryProvider.overrideWithValue(repository),
+          supabaseAuthRepositoryProvider.overrideWithValue(
+            _InMemoryAuthRepository(user: _testUser()),
+          ),
+        ],
+        child: const MaterialApp(home: EditSurveyPage(surveyId: 's1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Updated park survey',
+    );
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repository.surveys.single.title, 'Updated park survey');
+    expect(find.text('Survey changes saved.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'members see published surveys and can preview visible questions',
+    (tester) async {
+      final repository = _InMemorySurveyRepository()
+        ..surveys.add(_sampleSurvey('s1', 'Park survey', status: 'published'))
+        ..questions.add(_sampleQuestion('q1', 'What should improve?', 1));
+      const memberSummary = DashboardSummary(
+        role: DashboardRole.communityMember,
+        stats: {'available_surveys': 1, 'submitted_responses': 0},
+        recentActivity: [],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dashboardSummaryProvider.overrideWith((ref) async => memberSummary),
+            surveyRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const MaterialApp(home: SurveysPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Park survey'), findsOneWidget);
+      expect(find.text('Published'), findsOneWidget);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dashboardSummaryProvider.overrideWith((ref) async => memberSummary),
+            surveyRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const MaterialApp(home: SurveyPreviewPage(surveyId: 's1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('What should improve?'), findsOneWidget);
+      expect(find.text('Required'), findsOneWidget);
+    },
+  );
 }
+
+const _adminSummary = DashboardSummary(
+  role: DashboardRole.admin,
+  stats: {'total_surveys': 1, 'published_surveys': 0, 'total_responses': 0},
+  recentActivity: [],
+);
+
+Widget _surveyManagementApp(_InMemorySurveyRepository repository) =>
+    ProviderScope(
+      overrides: [
+        dashboardSummaryProvider.overrideWith((ref) async => _adminSummary),
+        surveyRepositoryProvider.overrideWithValue(repository),
+        supabaseAuthRepositoryProvider.overrideWithValue(
+          _InMemoryAuthRepository(user: _testUser()),
+        ),
+      ],
+      child: const MaterialApp(home: SurveysPage()),
+    );
+
+SurveyDetails _sampleSurvey(
+  String id,
+  String title, {
+  required String status,
+}) => SurveyDetails(
+  id: id,
+  createdBy: 'test-user',
+  title: title,
+  description: 'A neighborhood survey.',
+  category: 'Parks',
+  status: status,
+  deadline: null,
+  publishedAt: status == 'published' ? DateTime.utc(2026, 12, 31) : null,
+);
 
 Widget _questionEditorApp(_InMemorySurveyRepository repository) =>
     ProviderScope(
@@ -788,6 +940,7 @@ User _testUser() => User.fromJson({
 })!;
 
 class _InMemorySurveyRepository implements SurveyRepository {
+  final List<SurveyDetails> surveys = [];
   String? savedTitle;
   String? savedDescription;
   String? savedCategory;
@@ -799,6 +952,20 @@ class _InMemorySurveyRepository implements SurveyRepository {
   int reorderCalls = 0;
   int deleteCalls = 0;
   int updateCalls = 0;
+  int publishCalls = 0;
+  int closeCalls = 0;
+  int deleteSurveyCalls = 0;
+
+  @override
+  Future<List<SurveyDetails>> loadSurveys() async => surveys;
+
+  @override
+  Future<SurveyDetails?> loadSurvey(String surveyId) async {
+    for (final survey in surveys) {
+      if (survey.id == surveyId) return survey;
+    }
+    return null;
+  }
 
   @override
   Future<String> createDraft({
@@ -811,7 +978,76 @@ class _InMemorySurveyRepository implements SurveyRepository {
     savedDescription = description;
     savedCategory = category;
     savedDeadline = deadline;
+    surveys.add(
+      SurveyDetails(
+        id: 'draft-id',
+        createdBy: 'test-user',
+        title: title,
+        description: description,
+        category: category,
+        status: 'draft',
+        deadline: deadline,
+        publishedAt: null,
+      ),
+    );
     return 'draft-id';
+  }
+
+  @override
+  Future<void> updateSurvey({
+    required String surveyId,
+    required String title,
+    required String description,
+    required String category,
+    required DateTime? deadline,
+  }) async {
+    final index = surveys.indexWhere((survey) => survey.id == surveyId);
+    if (index < 0) return;
+    final survey = surveys[index];
+    surveys[index] = SurveyDetails(
+      id: survey.id,
+      createdBy: survey.createdBy,
+      title: title,
+      description: description,
+      category: category,
+      status: survey.status,
+      deadline: deadline,
+      publishedAt: survey.publishedAt,
+    );
+  }
+
+  @override
+  Future<void> publishSurvey(String surveyId) async {
+    publishCalls++;
+    _setSurveyStatus(surveyId, 'published');
+  }
+
+  @override
+  Future<void> closeSurvey(String surveyId) async {
+    closeCalls++;
+    _setSurveyStatus(surveyId, 'archived');
+  }
+
+  @override
+  Future<void> deleteSurvey(String surveyId) async {
+    deleteSurveyCalls++;
+    surveys.removeWhere((survey) => survey.id == surveyId);
+  }
+
+  void _setSurveyStatus(String surveyId, String status) {
+    final index = surveys.indexWhere((survey) => survey.id == surveyId);
+    if (index < 0) return;
+    final survey = surveys[index];
+    surveys[index] = SurveyDetails(
+      id: survey.id,
+      createdBy: survey.createdBy,
+      title: survey.title,
+      description: survey.description,
+      category: survey.category,
+      status: status,
+      deadline: survey.deadline,
+      publishedAt: status == 'published' ? DateTime.now() : survey.publishedAt,
+    );
   }
 
   @override
